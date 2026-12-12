@@ -65,10 +65,9 @@ error falls back to a clearly labelled local demo fallback (extractive
 answer from retrieved chunks) and the response names the provider
 that actually answered. See `.env.example`. Never commit real keys.
 
-## Measured numbers (sample_repo, local demo fallback)
+## Tests and sample run
 
-Measured 2026-12-12 on the build machine; sample-repo scale only, not a
-benchmark claim:
+Sample-repository run with the local demo fallback:
 
 - Demo: indexed **4 files → 12 chunks in 0.55 ms**; two questions answered
   with verified citations in **1.15 ms / 0.56 ms** (extractive fallback, no
@@ -78,7 +77,7 @@ benchmark claim:
 
 Reproduce: `python3 scripts/demo.py` and the test commands above.
 
-## Design choices / honest limits
+## Design choices and limitations
 
 - TF-IDF instead of embeddings: no ML deps, explainable scores, works
   offline. Trade-off: keyword overlap, not semantic search. Embeddings are
@@ -88,12 +87,11 @@ Reproduce: `python3 scripts/demo.py` and the test commands above.
   Postgres path is deployment wiring, not yet load-tested — no numbers are
   claimed for it.
 - Checker verifies citations exist and cover the claimed lines; it does not
-  prove the prose interpretation is correct. That limit is stated, not hidden.
-- Deployment: AWS EC2 deploy-ready (single instance, Docker Compose +
-  Nginx, HTTPS via Certbot when a domain exists), documented in
-  `deploy/aws-ec2.md`. Not live on AWS yet; do not claim a live demo until
-  the EC2 health check passes. No load balancer, no Terraform/Ansible —
-  deliberately out of scope.
+  prove the prose interpretation is correct. It does not validate the interpretation itself.
+- Deployment: AWS EC2 deployment is documented in `deploy/aws-ec2.md`
+  (single instance, Docker Compose, Nginx, and HTTPS through Certbot
+  when a domain is configured). It is not currently deployed to a
+  public AWS demo.
 
 
 ## Future work
@@ -104,12 +102,3 @@ Reproduce: `python3 scripts/demo.py` and the test commands above.
 - GitHub webhook intake for automatic PR review.
 - Live EC2 deployment with a public demo URL and measured latency.
 
-## Runtime verification 2026-12-12
-
-Ran locally with `LLM_PROVIDER=gemini` and no API key (local demo fallback):
-`GET /api/health` ok, `GET /` static frontend 200,
-`POST /api/index` sample_repo = 4 files / 12 chunks,
-`POST /api/ask` password question = verified citations
-`shop/auth.py:13-17` and `shop/auth.py:6-12`, provider `mock (no API key)`,
-`POST /api/review` sample diff = 3 findings. Pytest: 18 passed.
-Docker Compose build was not verified in that box (no Docker installed).

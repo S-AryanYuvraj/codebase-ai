@@ -1,11 +1,8 @@
-# AWS EC2 deployment (deploy-ready, not live)
+# AWS EC2 deployment
 
-Status: deploy-ready only. This project has not been deployed to AWS yet;
-do not claim a live AWS demo until the health check below passes on EC2.
-
-Single EC2 instance + Docker Compose + Nginx reverse proxy. No load
-balancer, no Terraform, no Ansible: one instance is the honest scale for a
-demo, and every step here is manual and explainable in an interview.
+This guide deploys the service on a single EC2 instance with Docker
+Compose and an Nginx reverse proxy. The repository is deploy-ready; no
+public AWS demo is currently running.
 
 ## 1. Launch EC2
 - Ubuntu 24.04, t3.small or similar, key pair you control.
@@ -42,7 +39,7 @@ Point DNS at the EC2 public IP, then use Certbot:
 sudo apt install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d your-domain.example
 ```
-No domain yet? Serve HTTP only and say so; do not claim HTTPS.
+If no domain is configured, serve HTTP only.
 
 ## 6. Verify and operate
 ```bash
@@ -55,9 +52,9 @@ Stop/cost control: `docker compose down`, and stop the EC2 instance in the
 AWS console when not demoing. Check AWS billing; EC2/EBS/Elastic IP can cost
 money outside free-tier limits.
 
-## Interview explanation
+## Architecture notes
 EC2 runs Docker Compose; Nginx terminates public HTTP/HTTPS and proxies to
 the app on localhost:8000; database/cache stay private on the host.
 Scale path if traffic grows: move DB to RDS, cache to ElastiCache, run
-multiple app instances behind an Application Load Balancer. That is future
-work, not current setup.
+multiple app instances behind an Application Load Balancer. Those are possible
+future changes, not part of the current setup.
