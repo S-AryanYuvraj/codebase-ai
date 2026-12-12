@@ -2,6 +2,7 @@
 with zero third-party deps for the core agents."""
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -11,7 +12,8 @@ from app.config import Config
 from app.llm import LLMClient, build_prompt, mock_answer
 from app.models import Chunk
 from app.service import CodebaseService
-from app.store import InMemoryStore, MemoryCache, SQLiteStore
+from app.store import (InMemoryStore, MemoryCache, SQLiteStore,
+                       make_cache, make_store)
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SAMPLE = os.path.join(ROOT, "sample_repo")
@@ -85,7 +87,7 @@ class TestReviewer(unittest.TestCase):
 +++ b/app/pay.py
 @@ -1,2 +1,6 @@
  import os
-+API_KEY = "sk-live-1234567890"
++API_KEY = "demo-secret-value"
 +def charge(amount):
 +    print("charging", amount)
 +    return eval(amount)
@@ -109,7 +111,7 @@ class TestReviewer(unittest.TestCase):
 
 
 class TestLLM(unittest.TestCase):
-    def test_mock_is_default_and_cites(self):
+    def test_mock_provider_cites(self):
         chunks, _ = Indexer().scan(SAMPLE)
         scored = Retriever(chunks).search("discount coupon")
         text, provider = LLMClient(Config(llm_provider="mock")).answer(
@@ -156,6 +158,127 @@ class TestStoreAndService(unittest.TestCase):
             store=InMemoryStore(), cache=MemoryCache())
         with self.assertRaises(ValueError):
             svc.index(ROOT)
+
+
+class TestSecurityBoundaries(unittest.TestCase):
+    """Regression tests for the audit fixes: symlink escape, stale cache,
+    reversed citations, provider-error leakage, config defaults."""
+
+    def _service(self, root):
+        return CodebaseService(
+            config=Config(llm_provider="mock", index_root=root),
+            store=InMemoryStore(), cache=MemoryCache())
+
+    def test_symlink_file_and_dir_cannot_escape_index_root(self):
+        with tempfile.TemporaryDirectory() as td:
+            inside = os.path.join(td, "inside")
+            outside = os.path.join(td, "outside")
+            os.makedirs(inside)
+            os.makedirs(outside)
+            with open(os.path.join(outside, "secret.py"), "w") as fh:
+                fh.write("def outside_secret():\n    return 'marker'\n")
+            with open(os.path.join(inside, "ok.py"), "w") as fh:
+                fh.write("def ok():\n    return 1\n")
+            os.symlink(outside, os.path.join(inside, "linkdir"))
+            os.symlink(os.path.join(outside, "secret.py"),
+                       os.path.join(inside, "linkfile.py"))
+            svc = self._service(inside)
+            svc.index(".")
+            texts = " ".join(c.text for c in svc.store.all_chunks())
+            self.assertNotIn("outside_secret", texts)
+            with self.assertRaises(ValueError):
+                svc.index("linkdir")
+            with self.assertRaises(ValueError):
+                svc.index("../outside")
+
+    def test_env_and_hidden_files_not_indexed(self):
+        with tempfile.TemporaryDirectory() as td:
+            with open(os.path.join(td, ".env.txt"), "w") as fh:
+                fh.write("token value here\n")
+            os.makedirs(os.path.join(td, ".hidden"))
+            with open(os.path.join(td, ".hidden", "x.py"), "w") as fh:
+                fh.write("def hidden_fn():\n    pass\n")
+            with open(os.path.join(td, "visible.py"), "w") as fh:
+                fh.write("def visible_fn():\n    pass\n")
+            chunks, files = Indexer().scan(td)
+            self.assertEqual(files, 1)
+            self.assertEqual({c.symbol for c in chunks}, {"visible_fn"})
+
+    def test_broken_symlink_does_not_crash_scan(self):
+        with tempfile.TemporaryDirectory() as td:
+            os.symlink(os.path.join(td, "missing.py"),
+                       os.path.join(td, "broken.py"))
+            chunks, files = Indexer().scan(td)
+            self.assertEqual((chunks, files), ([], 0))
+
+    def test_max_index_files_enforced(self):
+        with tempfile.TemporaryDirectory() as td:
+            for i in range(3):
+                with open(os.path.join(td, f"f{i}.py"), "w") as fh:
+                    fh.write("x = 1\n")
+            with self.assertRaises(ValueError):
+                Indexer(max_files=2).scan(td)
+
+    def test_reversed_and_zero_citations_flagged(self):
+        checker = Checker([Chunk("a.py", 1, 20, "x = 1")])
+        self.assertFalse(checker.verify("[a.py:10-5]")[1][0].ok)
+        self.assertFalse(checker.verify("[a.py:0-5]")[1][0].ok)
+        self.assertTrue(checker.verify("[a.py:5-10]")[1][0].ok)
+
+    def test_reindex_invalidates_cached_answer(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "mod.py")
+            with open(path, "w") as fh:
+                fh.write("def value():\n    return 'first'\n")
+            svc = self._service(td)
+            svc.index(".")
+            first = svc.ask("what does value return")
+            self.assertIn("value", first["text"])
+            with open(path, "w") as fh:
+                fh.write("def value():\n    return 'second changed'\n")
+            svc.index(".")
+            second = svc.ask("what does value return")
+            self.assertFalse(second["cached"])
+
+    def test_unknown_provider_labelled_as_mock(self):
+        cfg = Config(llm_provider="not-a-provider")
+        _, provider = LLMClient(cfg).answer("q", [])
+        self.assertEqual(provider, "mock (unknown provider)")
+
+    def test_provider_error_not_leaked_to_caller(self):
+        cfg = Config(llm_provider="gemini", gemini_api_key="test-key")
+        client = LLMClient(cfg)
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("internal detail https://example.invalid/x")
+
+        client._call = boom
+        text, provider = client.answer("q", [])
+        self.assertEqual(provider, "mock (LLM error)")
+        self.assertNotIn("example.invalid", text)
+
+    def test_gemini_is_default_provider(self):
+        old = os.environ.pop("LLM_PROVIDER", None)
+        try:
+            self.assertEqual(Config.from_env().llm_provider, "gemini")
+        finally:
+            if old is not None:
+                os.environ["LLM_PROVIDER"] = old
+
+    def test_unreachable_postgres_and_redis_fall_back_honestly(self):
+        store = make_store("postgresql://u:p@127.0.0.1:1/db")
+        self.assertEqual(store.kind, "sqlite")
+        cache = make_cache("redis://127.0.0.1:1/0")
+        self.assertEqual(cache.kind, "memory")
+
+    def test_health_stats_have_no_absolute_paths(self):
+        svc = self._service(ROOT)
+        svc.index("sample_repo")
+        stats = svc.stats()
+        self.assertEqual(stats["indexed_path"], "sample_repo")
+        self.assertEqual(stats["store"], "memory")
+        self.assertEqual(stats["cache"], "memory")
+        self.assertFalse(stats["auth_required"])
 
 
 if __name__ == "__main__":

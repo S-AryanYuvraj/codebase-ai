@@ -1,9 +1,17 @@
-"""FastAPI entrypoint. Run: uvicorn app.main:app --reload --port 8000
+"""FastAPI entrypoint. Run: uvicorn app.main:app --port 8000
 Serves the static frontend at / and the JSON API under /api.
+
+Auth: when APP_API_KEY is set, /api/index, /api/ask and /api/review require
+a matching ``X-API-Key`` header. /api/health stays public. Without
+APP_API_KEY the API is unauthenticated -- local use only; anyone who can
+reach it could index code under INDEX_ROOT, read answers about it, and
+spend LLM quota. There is deliberately no CORS middleware: the frontends
+are same-origin (static) or proxied (Vite dev server).
 """
+import hmac
 import os
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -15,17 +23,23 @@ service = CodebaseService()
 FRONTEND = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
 
+def require_api_key(x_api_key: str = Header(default="")):
+    expected = service.config.app_api_key
+    if expected and not hmac.compare_digest(x_api_key, expected):
+        raise HTTPException(401, "missing or invalid X-API-Key header")
+
+
 class IndexRequest(BaseModel):
-    path: str = Field(default="sample_repo")
+    path: str = Field(default="sample_repo", min_length=1, max_length=500)
 
 
 class AskRequest(BaseModel):
-    question: str
+    question: str = Field(min_length=1, max_length=2000)
     top_k: int = Field(default=5, ge=1, le=20)
 
 
 class ReviewRequest(BaseModel):
-    diff: str
+    diff: str = Field(min_length=1, max_length=200_000)
 
 
 @app.get("/api/health")
@@ -33,22 +47,28 @@ def health():
     return {"status": "ok", **service.stats()}
 
 
-@app.post("/api/index")
+@app.post("/api/index", dependencies=[Depends(require_api_key)])
 def index(req: IndexRequest):
     try:
         return service.index(req.path)
     except ValueError as exc:
-        raise HTTPException(400, str(exc))
+        raise HTTPException(400, str(exc)) from None
 
 
-@app.post("/api/ask")
+@app.post("/api/ask", dependencies=[Depends(require_api_key)])
 def ask(req: AskRequest):
-    return service.ask(req.question, top_k=req.top_k)
+    try:
+        return service.ask(req.question, top_k=req.top_k)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
 
 
-@app.post("/api/review")
+@app.post("/api/review", dependencies=[Depends(require_api_key)])
 def review(req: ReviewRequest):
-    return service.review(req.diff)
+    try:
+        return service.review(req.diff)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
 
 
 @app.get("/")

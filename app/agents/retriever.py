@@ -1,4 +1,5 @@
-"""Retriever agent: TF-IDF cosine scoring over chunks. No ML dependencies;
+"""Retriever agent: TF-IDF scoring over chunks (no length
+normalisation, so it is not cosine similarity). No ML dependencies;
 identifier-aware tokenization splits snake_case and camelCase so a question
 like "discount" matches `apply_discount` and `applyDiscount`.
 """
@@ -16,7 +17,11 @@ def tokenize(text):
     words = re.findall(r"[A-Za-z_][A-Za-z0-9_]*", text)
     tokens = []
     for w in words:
-        for part in re.split(r"_|(?<=[a-z])(?=[A-Z])", w):
+        # Split snake_case, camelCase, and letter/digit boundaries so
+        # "SAVE10" yields both "save10" (whole word, below) and "save".
+        if any(ch.isdigit() for ch in w):
+            tokens.append(w.lower())
+        for part in re.split(r"_|(?<=[a-z])(?=[A-Z])|(?<=[A-Za-z])(?=[0-9])", w):
             p = part.lower()
             if len(p) > 1 and p not in STOP:
                 tokens.append(p)

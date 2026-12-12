@@ -1,23 +1,77 @@
+"""Configuration from environment variables only.
+
+Values are read when a Config is constructed (not at import time), so
+``Config.from_env()`` always reflects the current environment. No ``.env``
+file is loaded by the app itself: export variables in the shell for local
+runs, or let Docker Compose read ``.env`` for interpolation.
+"""
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+
+# Repository root (parent of the app package). Default INDEX_ROOT and the
+# default SQLite file are anchored here so the app behaves the same no
+# matter which directory uvicorn is launched from.
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def _env(name, default=""):
+    value = os.getenv(name, default)
+    return value.strip() if isinstance(value, str) else value
+
+
+def _env_int(name, default):
+    raw = os.getenv(name, "")
+    if not raw.strip():
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        raise ValueError(f"{name} must be an integer, got {raw!r}") from None
+    if value <= 0:
+        raise ValueError(f"{name} must be positive, got {value}")
+    return value
 
 
 @dataclass
 class Config:
-    # LLM_PROVIDER: mock | gemini | openai | claude. Keys come from env only.
-    llm_provider: str = os.getenv("LLM_PROVIDER", "mock").lower()
-    llm_model: str = os.getenv("LLM_MODEL", "")
-    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
-    openai_api_key: str = os.getenv("OPENAI_API_KEY", "")
-    anthropic_api_key: str = os.getenv("ANTHROPIC_API_KEY", "")
-    # Local fallback first: SQLite file (or ":memory:"). Postgres runs via
-    # docker-compose; see db/schema.sql. DATABASE_URL is read for deployment
-    # wiring, SQLite stays the tested default so the app runs with no cloud.
-    database_url: str = os.getenv("DATABASE_URL", "sqlite:///codebase_ai.db")
-    redis_url: str = os.getenv("REDIS_URL", "")
+    # LLM_PROVIDER: gemini (preferred) | mock | openai | claude.
+    # Keys come from env only, never from code or committed files.
+    llm_provider: str = field(
+        default_factory=lambda: _env("LLM_PROVIDER", "gemini").lower())
+    llm_model: str = field(default_factory=lambda: _env("LLM_MODEL"))
+    gemini_api_key: str = field(default_factory=lambda: _env("GEMINI_API_KEY"))
+    openai_api_key: str = field(default_factory=lambda: _env("OPENAI_API_KEY"))
+    anthropic_api_key: str = field(
+        default_factory=lambda: _env("ANTHROPIC_API_KEY"))
+    # Storage: sqlite:///<path>, :memory:, or postgresql://... (Compose).
+    database_url: str = field(default_factory=lambda: _env(
+        "DATABASE_URL",
+        "sqlite:///" + os.path.join(REPO_ROOT, "codebase_ai.db")))
+    # Cache: empty = in-memory; redis://... = Redis (Compose).
+    redis_url: str = field(default_factory=lambda: _env("REDIS_URL"))
     # Only paths under this root may be indexed through the API.
-    index_root: str = os.getenv("INDEX_ROOT", os.getcwd())
-    max_file_bytes: int = int(os.getenv("MAX_FILE_BYTES", "262144"))
+    index_root: str = field(
+        default_factory=lambda: _env("INDEX_ROOT") or REPO_ROOT)
+    # Optional shared secret for the write/ask endpoints. Empty = no auth,
+    # which is only appropriate for local use; set it before exposing the
+    # service through a public reverse proxy.
+    app_api_key: str = field(default_factory=lambda: _env("APP_API_KEY"))
+    max_file_bytes: int = field(
+        default_factory=lambda: _env_int("MAX_FILE_BYTES", 262144))
+    max_index_files: int = field(
+        default_factory=lambda: _env_int("MAX_INDEX_FILES", 5000))
+
+    def __post_init__(self):
+        self.llm_provider = (self.llm_provider or "gemini").strip().lower()
+        if not self.index_root:
+            self.index_root = REPO_ROOT
+        elif not os.path.isabs(self.index_root):
+            self.index_root = os.path.join(REPO_ROOT, self.index_root)
+        if not (self.database_url or "").strip():
+            self.database_url = "sqlite:///" + os.path.join(
+                REPO_ROOT, "codebase_ai.db")
+        if self.max_file_bytes <= 0 or self.max_index_files <= 0:
+            raise ValueError("max_file_bytes and max_index_files must be > 0")
 
     @classmethod
     def from_env(cls):

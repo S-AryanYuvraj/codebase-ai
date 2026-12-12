@@ -59,7 +59,7 @@ class Reviewer:
                          if "test" in f.lower()]
         if code_changed and not tests_changed:
             review.findings.append(ReviewFinding(
-                "medium", code_changed[0], 0, "missing-tests",
+                "medium", code_changed[0], 1, "missing-tests",
                 "Code changed but no test file in this diff."))
         counts = {s: sum(1 for f in review.findings if f.severity == s)
                   for s in ("high", "medium", "low")}

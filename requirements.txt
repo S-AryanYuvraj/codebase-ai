@@ -1,8 +1,10 @@
-fastapi>=0.110
-uvicorn[standard]>=0.29
-# Optional, only for docker-compose deployment wiring:
-# psycopg[binary]>=3.2
-# redis>=5.0
+# Runtime (Python 3.10+; Docker image uses 3.12)
+fastapi>=0.110,<1.0
+uvicorn[standard]>=0.29,<1.0
+# PostgreSQL store and Redis cache used by docker-compose.
+# The core agents are stdlib-only; these are imported lazily.
+psycopg[binary]>=3.2,<4.0
+redis>=5.0,<9.0
 
-# Test client for FastAPI tests
-httpx>=0.27
+# Test client for the FastAPI tests
+httpx>=0.27,<1.0

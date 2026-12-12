@@ -1,15 +1,22 @@
 // Static frontend (no build step, works offline). The React version lives in
-// frontend-react/ and talks to the same /api contract.
+// frontend-react/ and talks to the same /api contract. Output is written
+// with textContent, so answer/diff text cannot inject markup.
 async function post(url, body, outId) {
   const out = document.getElementById(outId);
   out.textContent = "Working...";
+  const headers = { "Content-Type": "application/json" };
+  const apiKey = document.getElementById("apiKey").value.trim();
+  if (apiKey) headers["X-API-Key"] = apiKey;
   try {
     const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers,
       body: JSON.stringify(body),
     });
-    out.textContent = JSON.stringify(await res.json(), null, 2);
+    const data = await res.json().catch(() => ({}));
+    out.textContent =
+      (res.ok ? "" : "HTTP " + res.status + "\n") +
+      JSON.stringify(data, null, 2);
   } catch (err) {
     out.textContent = "Request failed: " + err.message;
   }

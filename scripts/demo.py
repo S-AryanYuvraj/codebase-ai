@@ -1,6 +1,8 @@
 """Demo: index sample_repo, ask questions, review a diff.
-Prints only measured counts/timings from this run. No API key needed
-(LLM_PROVIDER=mock default); set LLM_PROVIDER + key env for a real model.
+Prints only measured counts/timings from this run. No API key needed:
+the configured provider is Gemini, and without GEMINI_API_KEY the answer
+comes from the labelled local extractive fallback. Set GEMINI_API_KEY in
+the environment for a real model answer.
 Run from repo root:  python3 scripts/demo.py
 """
 import os
@@ -19,7 +21,7 @@ SAMPLE_DIFF = """diff --git a/shop/pay.py b/shop/pay.py
 +++ b/shop/pay.py
 @@ -1,2 +1,5 @@
  import os
-+API_KEY = "sk-live-1234567890"
++API_KEY = "demo-secret-value"
 +def charge(amount):
 +    print("charging", amount)  # TODO remove
 """
@@ -49,7 +51,7 @@ def main():
     for f in review["findings"]:
         print(f"  [{f['severity']}] {f['file']}:{f['line']} "
               f"{f['rule']}: {f['message']}")
-    print("\nDemo OK: all citations verified against the index.")
+    print("\nDemo OK: all answer citations passed the Checker.")
 
 
 if __name__ == "__main__":

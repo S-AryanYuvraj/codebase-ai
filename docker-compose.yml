@@ -1,6 +1,8 @@
-# Single-host stack: app + PostgreSQL + Redis (AWS EC2 target, see deploy/aws-ec2.md).
-# App falls back to SQLite/in-memory if DB/cache are unreachable.
-# DB and Redis bind to localhost only; never expose them in the EC2 security group.
+# Single-host stack: app + PostgreSQL + Redis (AWS EC2 target, see
+# deploy/aws-ec2.md). Setup: cp .env.example .env, set POSTGRES_PASSWORD
+# (required, no default) and optionally GEMINI_API_KEY / APP_API_KEY.
+# App, PostgreSQL and Redis all bind to localhost only; on EC2 the public
+# entry point is Nginx, never these ports.
 services:
   app:
     build: .
@@ -10,22 +12,44 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      DATABASE_URL: ${DATABASE_URL:-}
+      APP_API_KEY: ${APP_API_KEY:-}
+      # Built from POSTGRES_PASSWORD so the two can never drift apart.
+      # The password must be URL-safe (letters/digits/-/_).
+      DATABASE_URL: postgresql://codebase:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/codebase_ai
       REDIS_URL: redis://redis:6379/0
       INDEX_ROOT: /srv
-    depends_on: [postgres, redis]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
   postgres:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: codebase
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-codebase_dev_only_change_me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: codebase_ai
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
     ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codebase -d codebase_ai"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
   redis:
     image: redis:7-alpine
+    # No password: reachable only from the Compose network and localhost.
+    # Do not publish this port beyond 127.0.0.1.
     ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
 volumes:
   pgdata:

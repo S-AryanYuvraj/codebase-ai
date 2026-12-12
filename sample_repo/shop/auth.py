@@ -6,7 +6,7 @@ import secrets
 def hash_password(password, salt=None):
     salt = salt or secrets.token_hex(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(),
-                                 salt.encode(), 100_000)
+                                 salt.encode(), 600_000)
     return salt, digest.hex()
 
 

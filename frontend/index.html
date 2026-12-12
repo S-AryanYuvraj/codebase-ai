@@ -9,8 +9,14 @@
 <body>
 <main>
   <h1>Codebase AI</h1>
-  <p class="sub">Multi-agent codebase Q&amp;A with verified citations.
+  <p class="sub">Multi-agent codebase Q&amp;A with citation checking.
      Indexer &rarr; Retriever &rarr; Answer &rarr; Checker, plus a PR Reviewer.</p>
+
+  <section>
+    <h2>API key (only if the server sets APP_API_KEY)</h2>
+    <input id="apiKey" type="password" autocomplete="off"
+           aria-label="API key" placeholder="Leave empty for local use">
+  </section>
 
   <section>
     <h2>1. Index a repo</h2>
@@ -32,7 +38,7 @@
     <textarea id="diff" rows="7" aria-label="Unified diff">+++ b/shop/pay.py
 @@ -1,2 +1,4 @@
  import os
-+API_KEY = "sk-live-1234567890"
++API_KEY = "demo-secret-value"
 +print("debug")</textarea>
     <button id="reviewBtn">Review</button>
     <pre id="reviewOut"></pre>

@@ -1,47 +1,71 @@
 # Architecture decisions
 
 ## Retrieval: TF-IDF before embeddings
-The retriever uses TF-IDF with identifier-aware tokenization (snake_case and
-camelCase split, symbol boost). It needs no ML dependencies, scores are
-explainable, and it runs offline. Trade-off: it matches keywords, not
-meaning. Embedding-based semantic search is future work.
+The retriever uses TF-IDF with identifier-aware tokenization (snake_case,
+camelCase, and letter/digit boundaries split, symbol boost). It needs no
+ML dependencies, scores are explainable, and it runs offline. Trade-off:
+it matches keywords, not meaning, and scores are not length-normalised.
+Embedding-based semantic search is future work.
 
 ## Small core, framework at the edge
-Indexing, retrieval, citation checking, and diff review are standard-library
-Python. FastAPI is only the HTTP layer. This keeps the core testable without
-installing the web stack and keeps each component easy to reason about.
+Indexing, retrieval, citation checking, and diff review are
+standard-library Python. FastAPI is only the HTTP layer, and the
+PostgreSQL/Redis clients are imported lazily. This keeps the core
+testable without installing the web stack and keeps each component easy
+to reason about.
 
 ## Gemini as the configured LLM, local fallback for demos
-Gemini is the preferred configured provider for cost reasons. If no API key
-is configured, or a provider call fails, the service returns an extractive
-answer built directly from retrieved chunks and labels the provider as a
-local demo fallback. It never presents fallback output as a model answer.
+Gemini is the preferred configured provider. If no API key is
+configured, the provider name is unknown, or a provider call fails, the
+service returns an extractive answer built directly from retrieved
+chunks and labels the provider accordingly (`mock (no API key)`,
+`mock (LLM error)`, ...). It never presents fallback output as a model
+answer, and provider error details stay in server logs.
 
 ## Citation checking on every answer
 Every answer goes through the checker, which verifies that each
-`[file:start-end]` citation exists in the index and covers the claimed
-lines. This catches fabricated references. It does not prove the prose
-interpretation is correct; that limitation is explicit.
+`[file:start-end]` citation exists in the index, is a valid range, and
+covers the claimed lines. This catches fabricated references. It does
+not prove the prose interpretation is correct, and it cannot detect
+uncited claims; that limitation is explicit.
 
-## Storage
-SQLite and an in-memory cache are the tested local defaults. Docker Compose
-also wires PostgreSQL and Redis, with the PostgreSQL schema in
-`db/schema.sql`; that path is deployment wiring and has not been
-load-tested, so no performance numbers are claimed for it.
+## Storage and cache
+SQLite and an in-memory cache are the local defaults. Docker Compose
+runs PostgreSQL and Redis, and the app uses them when `DATABASE_URL` /
+`REDIS_URL` point at them (schema in `db/schema.sql`). If a configured
+PostgreSQL or Redis is unreachable, the app falls back to
+SQLite/in-memory, logs a warning, and reports the store/cache actually
+in use in `/api/health`. The Compose path has not been load-tested, so
+no performance numbers are claimed for it. Cached answers are keyed by
+index generation, provider, model, question, and top_k, and the cache
+is cleared on every index run, so re-indexing never serves stale
+answers.
 
 ## Indexing boundary
-The API only indexes paths under `INDEX_ROOT`. A caller cannot point the
-indexer at arbitrary filesystem paths.
+The API only indexes paths under `INDEX_ROOT`. Requested paths are
+resolved with realpath, so `..` traversal cannot escape, and the
+indexer never follows symlinks, hidden directories, or `.env*` files,
+so a symlinked file or directory inside the root cannot leak code from
+outside it. Responses use paths relative to `INDEX_ROOT`, never
+absolute server paths.
+
+## Optional API key
+With `APP_API_KEY` unset the API is unauthenticated, which is only
+appropriate on localhost. Setting it requires an `X-API-Key` header
+(constant-time comparison) on the index/ask/review endpoints; health
+stays public. There is no user account system and no CORS middleware:
+the frontends are same-origin or proxied.
 
 ## Reviewer: deterministic rules first
-PR review uses explicit rules (hardcoded secrets, eval/exec, SQL string
-concatenation, bare except, debug prints, TODOs, missing tests). It is
-offline, deterministic, and testable. An LLM-based review pass could be
-added later, with the rules kept as a cheap first filter.
+Diff review uses explicit rules (hardcoded secrets, eval/exec, SQL
+string concatenation, bare except, debug prints, TODOs, missing
+tests). It is offline, deterministic, and testable. It is a heuristic
+first pass over a unified diff, not a GitHub integration. An LLM-based
+review pass could be added later, with the rules kept as a cheap first
+filter.
 
 ## Deployment shape
 Single AWS EC2 instance with Docker Compose and Nginx is the documented
 deployment target (see `deploy/aws-ec2.md`). That matches the current
-scale: one app process, private database/cache ports, public traffic only
-through Nginx. Horizontal scaling would require shared storage and a load
-balancer; neither is part of the current setup.
+scale: one app process, private database/cache ports, public traffic
+only through Nginx. It is documented, not currently deployed.
