@@ -219,7 +219,7 @@ $("reviewBtn").addEventListener("click", async () => {
     showError(result, "Could not review that diff", err);
   } finally {
     button.disabled = false;
-    button.textContent = "Review diff";
+    button.textContent = "Review sample diff";
   }
 });
 

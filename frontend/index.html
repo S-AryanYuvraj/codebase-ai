@@ -80,19 +80,22 @@
     <div class="card-head">
       <div>
         <p class="step">Second agent workflow</p>
-        <h2 id="review-title">Review a diff</h2>
+        <h2 id="review-title">Try the PR reviewer</h2>
       </div>
-      <span class="mini-badge">Heuristic rules</span>
+      <span class="mini-badge">Sample diff</span>
     </div>
-    <p class="card-copy">Paste a unified diff. The Reviewer flags hardcoded secrets, unsafe code, debug output, and missing tests — with severity and line numbers.</p>
-    <label class="sr-only" for="diff">Unified diff to review</label>
-    <textarea id="diff" class="diff" rows="7" spellcheck="false">+++ b/shop/pay.py
+    <p class="card-copy">Sample code change with 2 intentional mistakes. Run review to see the reviewer catch them.</p>
+    <details class="sample-diff">
+      <summary>View the sample diff <span>(intentional mistakes, for demonstration only)</span></summary>
+      <label class="sr-only" for="diff">Sample unified diff to review</label>
+      <textarea id="diff" class="diff" rows="7" spellcheck="false">+++ b/shop/pay.py
 @@ -1,2 +1,4 @@
  import os
 +API_KEY = "demo-secret-value"
 +print("debug")</textarea>
+    </details>
     <div class="actions">
-      <button id="reviewBtn" class="primary" type="button">Review diff</button>
+      <button id="reviewBtn" class="primary" type="button">Review sample diff</button>
     </div>
     <div id="reviewResult" class="result" hidden aria-live="polite"></div>
   </section>

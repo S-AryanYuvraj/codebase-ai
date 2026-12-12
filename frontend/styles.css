@@ -234,6 +234,13 @@ textarea::placeholder, input::placeholder { color: #64748f; }
   border-radius: var(--radius); color: var(--muted); background: rgba(17,23,34,.55);
 }
 .advanced summary { cursor: pointer; font-weight: 700; color: var(--text); }
+.sample-diff {
+  padding: .85rem 1rem; border: 1px dashed #31415e;
+  border-radius: 14px; background: rgba(17,23,34,.55);
+}
+.sample-diff summary { cursor: pointer; font-weight: 700; color: var(--text); }
+.sample-diff summary span { color: var(--faint); font-weight: 500; font-size: .88rem; }
+.sample-diff .diff { margin-top: .85rem; }
 .advanced-body { display: grid; gap: .55rem; margin-top: 1rem; }
 .advanced label { font-weight: 650; color: var(--text); }
 .advanced label span { color: var(--faint); font-weight: 500; font-size: .88rem; }
