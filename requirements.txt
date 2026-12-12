@@ -1,0 +1,8 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+# Optional, only for docker-compose deployment wiring:
+# psycopg[binary]>=3.2
+# redis>=5.0
+
+# Test client for FastAPI tests
+httpx>=0.27

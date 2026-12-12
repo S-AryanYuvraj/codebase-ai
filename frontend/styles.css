@@ -1,0 +1,11 @@
+body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 760px;
+       padding: 0 1rem; background: #0f1115; color: #e6e6e6; }
+.sub { color: #9aa3b2; }
+section { margin: 2rem 0; }
+input, textarea { width: 72%; padding: .55rem; border-radius: 6px;
+  border: 1px solid #333a45; background: #171b22; color: inherit; }
+textarea { width: 100%; font-family: monospace; }
+button { padding: .55rem 1.1rem; border-radius: 6px; border: 0;
+  background: #4f7cff; color: #fff; cursor: pointer; }
+pre { background: #171b22; border: 1px solid #333a45; border-radius: 6px;
+  padding: 1rem; white-space: pre-wrap; word-break: break-word; min-height: 1.2em; }

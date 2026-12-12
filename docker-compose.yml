@@ -1,0 +1,31 @@
+# Single-host stack: app + PostgreSQL + Redis (AWS EC2 target, see deploy/aws-ec2.md).
+# App falls back to SQLite/in-memory if DB/cache are unreachable.
+# DB and Redis bind to localhost only; never expose them in the EC2 security group.
+services:
+  app:
+    build: .
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      DATABASE_URL: ${DATABASE_URL:-}
+      REDIS_URL: redis://redis:6379/0
+      INDEX_ROOT: /srv
+    depends_on: [postgres, redis]
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: codebase
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-codebase_dev_only_change_me}
+      POSTGRES_DB: codebase_ai
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    ports: ["127.0.0.1:5432:5432"]
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:6379:6379"]
+volumes:
+  pgdata:

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codebase AI</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+<main>
+  <h1>Codebase AI</h1>
+  <p class="sub">Multi-agent codebase Q&amp;A with verified citations.
+     Indexer &rarr; Retriever &rarr; Answer &rarr; Checker, plus a PR Reviewer.</p>
+
+  <section>
+    <h2>1. Index a repo</h2>
+    <input id="path" value="sample_repo" aria-label="Repo path">
+    <button id="indexBtn">Index</button>
+    <pre id="indexOut"></pre>
+  </section>
+
+  <section>
+    <h2>2. Ask</h2>
+    <input id="question" value="How does apply_discount handle the SAVE10 coupon?"
+           aria-label="Question">
+    <button id="askBtn">Ask</button>
+    <pre id="askOut"></pre>
+  </section>
+
+  <section>
+    <h2>3. Review a diff</h2>
+    <textarea id="diff" rows="7" aria-label="Unified diff">+++ b/shop/pay.py
+@@ -1,2 +1,4 @@
+ import os
++API_KEY = "sk-live-1234567890"
++print("debug")</textarea>
+    <button id="reviewBtn">Review</button>
+    <pre id="reviewOut"></pre>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,56 @@
+"""Demo: index sample_repo, ask questions, review a diff.
+Prints only measured counts/timings from this run. No API key needed
+(LLM_PROVIDER=mock default); set LLM_PROVIDER + key env for a real model.
+Run from repo root:  python3 scripts/demo.py
+"""
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from app.config import Config
+from app.service import CodebaseService
+from app.store import InMemoryStore, MemoryCache
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+SAMPLE_DIFF = """diff --git a/shop/pay.py b/shop/pay.py
+--- a/shop/pay.py
++++ b/shop/pay.py
+@@ -1,2 +1,5 @@
+ import os
++API_KEY = "sk-live-1234567890"
++def charge(amount):
++    print("charging", amount)  # TODO remove
+"""
+
+
+def main():
+    svc = CodebaseService(config=Config.from_env(), store=InMemoryStore(),
+                          cache=MemoryCache())
+    svc.config.index_root = ROOT
+    idx = svc.index(os.path.join(ROOT, "sample_repo"))
+    print(f"Indexed {idx['files_scanned']} files -> {idx['chunks']} chunks "
+          f"in {idx['elapsed_ms']} ms")
+
+    for question in [
+            "How does apply_discount handle the SAVE10 coupon?",
+            "How is the password hashed and verified?"]:
+        ans = svc.ask(question)
+        print(f"\nQ: {question}")
+        print(ans["text"])
+        print(f"provider={ans['provider']} retrieved={ans['retrieved']} "
+              f"citations={ans['citations']} verified={ans['verified']} "
+              f"elapsed_ms={ans['elapsed_ms']}")
+        assert ans["verified"], "Checker rejected demo answer citations"
+
+    review = svc.review(SAMPLE_DIFF)
+    print(f"\nReview: {review['summary']} ({review['elapsed_ms']} ms)")
+    for f in review["findings"]:
+        print(f"  [{f['severity']}] {f['file']}:{f['line']} "
+              f"{f['rule']}: {f['message']}")
+    print("\nDemo OK: all citations verified against the index.")
+
+
+if __name__ == "__main__":
+    main()
