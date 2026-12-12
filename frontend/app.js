@@ -73,7 +73,7 @@ function renderAnswer(container, data) {
   top.append(el(
     "span",
     verified ? "verified-badge" : "unverified-badge",
-    verified ? "✓ Citations verified" : "⚠ Citations not fully verified"
+    verified ? "Citations verified" : "Citations not fully verified"
   ));
   const metaBits = [];
   if (typeof data.retrieved === "number") metaBits.push(data.retrieved + " chunks retrieved");
@@ -112,7 +112,7 @@ function renderAnswer(container, data) {
 
   const provider = String(data.provider || "");
   const providerText = provider.startsWith("mock")
-    ? "Provider: labelled extractive fallback (no LLM key configured) — citations still verified against the index."
+    ? "Provider: labelled extractive fallback (no LLM key configured). Citations are still verified against the index."
     : "Provider: " + (provider || "unknown");
   card.append(el("p", "provider", providerText));
   container.append(card);
@@ -138,7 +138,7 @@ function renderReview(container, data) {
   summary.append(
     el("strong", "", findings.length
       ? findings.length + (findings.length === 1 ? " finding" : " findings")
-      : "No findings — clean diff"),
+      : "No findings. Clean diff."),
     el("span", "", data.summary || "")
   );
   container.append(summary);
@@ -254,7 +254,7 @@ function setRepoStatus(state, text) {
     const res = await fetch("/api/health");
     health = await res.json();
   } catch (err) {
-    setRepoStatus("error", "Backend unreachable — refresh to retry");
+    setRepoStatus("error", "Backend unreachable. Refresh to retry.");
     return;
   }
 
@@ -263,7 +263,7 @@ function setRepoStatus(state, text) {
     // advanced settings. On the public demo they are removed entirely.
     $("advancedSettings").hidden = false;
     $("demoNote").textContent =
-      "Local install — index any repo under INDEX_ROOT from Advanced settings.";
+      "Local install: index any repo under INDEX_ROOT from Advanced settings.";
   }
 
   try {

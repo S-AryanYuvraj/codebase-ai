@@ -1,7 +1,7 @@
 # Architecture decisions
 
 ## Retrieval: TF-IDF before embeddings
-The retriever uses TF-IDF with identifier-aware tokenization (snake_case,
+I kept retrieval simple on purpose. The retriever uses TF-IDF with identifier-aware tokenization (snake_case,
 camelCase, and letter/digit boundaries split, symbol boost). It needs no
 ML dependencies, scores are explainable, and it runs offline. Trade-off:
 it matches keywords, not meaning, and scores are not length-normalised.
@@ -64,7 +64,7 @@ first pass over a unified diff, not a GitHub integration. An LLM-based
 review pass could be added later, with the rules kept as a cheap first
 filter.
 
-## Deployment shape
+## How deployment is shaped
 Single AWS EC2 instance with Docker Compose and Nginx is the documented
 deployment target (see `deploy/aws-ec2.md`). That matches the current
 scale: one app process, private database/cache ports, public traffic

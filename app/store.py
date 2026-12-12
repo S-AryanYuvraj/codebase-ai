@@ -5,7 +5,7 @@ Docker Compose sets ``DATABASE_URL=postgresql://...`` and
 ``REDIS_URL=redis://...``, which select the PostgreSQL store (psycopg) and
 the Redis cache below. If a configured PostgreSQL/Redis is unreachable the
 service falls back to SQLite/in-memory, logs a warning, and reports the
-store/cache actually in use in ``GET /api/health`` -- it never silently
+store/cache actually in use in ``GET /api/health``. It never silently
 pretends the configured service was used.
 
 All SQL is parameterized; no query is built from user input.

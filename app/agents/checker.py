@@ -1,6 +1,6 @@
 """Checker agent: verify every citation in an answer against the index.
 A citation is valid only if that exact file+line range is an indexed chunk
-(or lies inside one). Anything else is flagged as unsupported — this is the
+(or lies inside one). Anything else is flagged as unsupported. This is the
 hallucination guard, and it runs on mock and LLM answers alike.
 """
 import re

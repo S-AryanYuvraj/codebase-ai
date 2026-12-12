@@ -1,6 +1,6 @@
 # AWS EC2 deployment
 
-This guide deploys the service on a single EC2 instance with Docker
+Notes for deploying the service on a single EC2 instance with Docker
 Compose and an Nginx reverse proxy. The repository is deploy-ready; no
 public AWS demo is currently running.
 
@@ -31,7 +31,7 @@ docker compose up --build -d
 curl http://127.0.0.1:8000/api/health
 # Expect "store": "postgresql", "cache": "redis", "auth_required": true.
 # If health shows sqlite/memory, PostgreSQL/Redis were unreachable and the
-# app fell back -- check `docker compose logs` before going further.
+# app fell back. Check `docker compose logs` before going further.
 ```
 
 ## 4. Nginx reverse proxy
@@ -50,7 +50,7 @@ Point DNS at the EC2 public IP, then use Certbot:
 sudo apt install -y certbot python3-certbot-nginx
 sudo certbot --nginx -d your-domain.example
 ```
-If no domain is configured, serve HTTP only -- and keep `APP_API_KEY`
+If no domain is configured, serve HTTP only, and keep `APP_API_KEY`
 set, since the API key would otherwise travel in clear text. Prefer
 HTTPS for anything beyond a short-lived test.
 
@@ -67,7 +67,7 @@ Stop/cost control: `docker compose down`, and stop the EC2 instance in
 the AWS console when not demoing. Check AWS billing; EC2/EBS/Elastic IP
 can cost money outside free-tier limits.
 
-## Architecture notes
+## How the pieces sit
 EC2 runs Docker Compose; Nginx terminates public HTTP/HTTPS and proxies
 to the app on localhost:8000; PostgreSQL and Redis stay private on the
 host. This is a single-instance setup for a small deployment: one app

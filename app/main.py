@@ -7,7 +7,7 @@ instance with an empty index, and review diffs are capped at 20,000 chars.
 
 Auth: when APP_API_KEY is set, /api/index, /api/ask and /api/review require
 a matching ``X-API-Key`` header. /api/health stays public. Without
-APP_API_KEY the API is unauthenticated -- local use only; anyone who can
+APP_API_KEY the API is unauthenticated, local use only; anyone who can
 reach it could index code under INDEX_ROOT, read answers about it, and
 spend LLM quota. There is deliberately no CORS middleware: the frontends
 are same-origin (static) or proxied (Vite dev server).
