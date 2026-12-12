@@ -7,22 +7,27 @@ against the index before you trust it. Runs fully offline with no API key.
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    User([User]) --> Frontend[Web frontend]
+    Frontend --> API[FastAPI service]
+    API --> Indexer[Indexer agent]
+    API --> Retriever[Retriever agent]
+    Retriever --> Answer[Answer agent]
+    Answer --> Checker[Checker agent]
+    API --> Reviewer[Reviewer agent]
+    Indexer --> Storage[(PostgreSQL or SQLite)]
+    Retriever --> Storage
+    API --> Cache[(Redis cache)]
+    Answer --> Gemini[Gemini LLM]
 ```
-                ┌────────────┐   chunks    ┌──────────────┐
-  repo path ───▶│  Indexer   │────────────▶│ Store        │
-                │ scan+chunk │             │ SQLite local │
-                └────────────┘             │ Postgres DDL │
-                                           └──────┬───────┘
-  question ───▶ Retriever (TF-IDF) ─▶ Answer ─▶ Checker ─▶ cited answer
-                                      │  ▲        verifies every
-                            LLM provider  │        citation vs index
-                       mock|gemini|openai|claude
-  PR diff ────▶ Reviewer (deterministic rules: secrets, eval, SQL concat,
-                bare except, debug prints, TODOs, missing tests)
-  Cache: in-memory locally, Redis when REDIS_URL is set.
-  Frontend: static page at / (no build step) + React/Vite app in
-  frontend-react/ on the same /api contract.
-```
+
+- The Indexer scans a repository and stores code chunks with exact line ranges.
+- The Retriever finds relevant chunks for a question, and the Answer agent drafts a response with citations.
+- The Checker verifies every citation against the index before the answer is returned.
+- The Reviewer checks pull-request diffs with deterministic rules for secrets, unsafe code, and missing tests.
+- Gemini is the configured model provider, with a labelled local fallback when no API key is available.
+
 
 | Agent | File | What it does |
 |---|---|---|
