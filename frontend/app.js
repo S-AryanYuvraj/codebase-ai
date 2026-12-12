@@ -28,3 +28,16 @@ document.getElementById("askBtn").onclick = () =>
   post("/api/ask", { question: document.getElementById("question").value }, "askOut");
 document.getElementById("reviewBtn").onclick = () =>
   post("/api/review", { diff: document.getElementById("diff").value }, "reviewOut");
+
+// On the hosted public demo, say plainly what is indexed and what answers.
+fetch("/api/health").then((r) => r.json()).then((h) => {
+  if (h.public_demo) {
+    const note = document.getElementById("demoNote");
+    note.hidden = false;
+    note.textContent =
+      "Public demo: indexing is limited to the bundled sample_repo. " +
+      "No LLM API key is configured here, so answers come from the " +
+      "labelled local extractive fallback (provider field says so), " +
+      "with citations checked against the index.";
+  }
+}).catch(() => {});

@@ -96,10 +96,21 @@ class CodebaseService:
         result["elapsed_ms"] = round((time.perf_counter() - t0) * 1000, 2)
         return result
 
+    def ensure_sample_indexed(self):
+        """Index the bundled sample repo if nothing is indexed yet.
+
+        Used by public-demo mode: on serverless hosting each instance has
+        its own in-memory store, so an ask may land on an instance that
+        never saw the index request.
+        """
+        if self.store.stats()["chunks"] == 0:
+            self.index("sample_repo")
+
     def stats(self):
         return {**self.store.stats(),
                 "indexed_path": self.indexed_path,
                 "llm_provider": self.config.llm_provider,
                 "store": getattr(self.store, "kind", "unknown"),
                 "cache": getattr(self.cache, "kind", "unknown"),
-                "auth_required": bool(self.config.app_api_key)}
+                "auth_required": bool(self.config.app_api_key),
+                "public_demo": bool(self.config.public_demo)}

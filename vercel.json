@@ -1,0 +1,1 @@
+{"$schema":"https://openapi.vercel.sh/vercel.json","functions":{"app/main.py":{"includeFiles":"{sample_repo/**,frontend/**}","maxDuration":30}}}

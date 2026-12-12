@@ -1,6 +1,10 @@
 """FastAPI entrypoint. Run: uvicorn app.main:app --port 8000
 Serves the static frontend at / and the JSON API under /api.
 
+Public demo: with PUBLIC_DEMO=1 (hosted demo), indexing is restricted to
+the bundled sample_repo, the sample auto-indexes when an ask arrives on an
+instance with an empty index, and review diffs are capped at 20,000 chars.
+
 Auth: when APP_API_KEY is set, /api/index, /api/ask and /api/review require
 a matching ``X-API-Key`` header. /api/health stays public. Without
 APP_API_KEY the API is unauthenticated -- local use only; anyone who can
@@ -49,6 +53,10 @@ def health():
 
 @app.post("/api/index", dependencies=[Depends(require_api_key)])
 def index(req: IndexRequest):
+    if service.config.public_demo and req.path.strip().strip("/") not in (
+            "sample_repo", "./sample_repo"):
+        raise HTTPException(
+            403, "public demo indexes the bundled sample_repo only")
     try:
         return service.index(req.path)
     except ValueError as exc:
@@ -57,6 +65,8 @@ def index(req: IndexRequest):
 
 @app.post("/api/ask", dependencies=[Depends(require_api_key)])
 def ask(req: AskRequest):
+    if service.config.public_demo:
+        service.ensure_sample_indexed()
     try:
         return service.ask(req.question, top_k=req.top_k)
     except ValueError as exc:
@@ -65,6 +75,9 @@ def ask(req: AskRequest):
 
 @app.post("/api/review", dependencies=[Depends(require_api_key)])
 def review(req: ReviewRequest):
+    if service.config.public_demo and len(req.diff) > 20_000:
+        raise HTTPException(
+            413, "public demo review diffs are capped at 20000 characters")
     try:
         return service.review(req.diff)
     except ValueError as exc:

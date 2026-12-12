@@ -19,6 +19,13 @@ def _env(name, default=""):
     return value.strip() if isinstance(value, str) else value
 
 
+def _env_bool(name, default=False):
+    raw = os.getenv(name, "")
+    if not raw.strip():
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
 def _env_int(name, default):
     raw = os.getenv(name, "")
     if not raw.strip():
@@ -60,6 +67,12 @@ class Config:
         default_factory=lambda: _env_int("MAX_FILE_BYTES", 262144))
     max_index_files: int = field(
         default_factory=lambda: _env_int("MAX_INDEX_FILES", 5000))
+    # Public demo mode (hosted, unauthenticated): indexing is restricted to
+    # the bundled sample_repo, the sample is auto-indexed when the index is
+    # empty (serverless instances do not share state), and review diffs get
+    # a smaller cap. Local runs leave this off.
+    public_demo: bool = field(
+        default_factory=lambda: _env_bool("PUBLIC_DEMO"))
 
     def __post_init__(self):
         self.llm_provider = (self.llm_provider or "gemini").strip().lower()

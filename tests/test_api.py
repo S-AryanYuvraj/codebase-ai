@@ -77,6 +77,44 @@ class TestAPI(unittest.TestCase):
         finally:
             service.config.app_api_key = old
 
+    def test_public_demo_restricts_index_and_caps_review(self):
+        old = service.config.public_demo
+        service.config.public_demo = True
+        try:
+            self.assertEqual(
+                self.client.post("/api/index",
+                                 json={"path": "app"}).status_code, 403)
+            self.assertEqual(
+                self.client.post("/api/index",
+                                 json={"path": "/etc"}).status_code, 403)
+            self.assertEqual(
+                self.client.post("/api/index",
+                                 json={"path": "sample_repo"}).status_code,
+                200)
+            self.assertEqual(
+                self.client.post(
+                    "/api/review",
+                    json={"diff": "+" + "x" * 20_001}).status_code, 413)
+            health = self.client.get("/api/health").json()
+            self.assertTrue(health["public_demo"])
+        finally:
+            service.config.public_demo = old
+
+    def test_public_demo_ask_auto_indexes_sample(self):
+        old = service.config.public_demo
+        service.config.public_demo = True
+        try:
+            service.store.replace_all([])
+            ans = self.client.post(
+                "/api/ask",
+                json={"question": "how is the password hashed"})
+            self.assertEqual(ans.status_code, 200)
+            self.assertTrue(ans.json()["verified"])
+            self.assertGreater(
+                self.client.get("/api/health").json()["chunks"], 0)
+        finally:
+            service.config.public_demo = old
+
     def test_home_and_static_frontend_load(self):
         home = self.client.get("/")
         self.assertEqual(home.status_code, 200)

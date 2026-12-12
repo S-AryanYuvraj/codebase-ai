@@ -7,6 +7,13 @@ the index and flags any that do not match an indexed chunk. With no API
 key it answers from a labelled local extractive fallback, so the demo
 runs offline once dependencies are installed.
 
+**Live demo:** https://codebase-ai-six.vercel.app — hosted on Vercel in
+public-demo mode: indexing is limited to the bundled `sample_repo`, and
+with no LLM API key configured there, answers come from the labelled
+local extractive fallback (`provider: mock (no API key)`), with citations
+checked against the index. First request after idle can be slow
+(serverless cold start).
+
 ## Architecture
 
 ```mermaid
@@ -90,6 +97,7 @@ Environment variables only; the app does not load a `.env` file itself
 | `REDIS_URL` | empty (in-memory) | `redis://...` for the Redis cache |
 | `INDEX_ROOT` | repository root | Only paths under here may be indexed |
 | `POSTGRES_PASSWORD` | required by Compose | No default; use a long URL-safe value |
+| `PUBLIC_DEMO` | empty (off) | `1` = hosted demo: sample-repo-only indexing, auto-index per instance, 20k-char review cap |
 
 **Auth warning:** with `APP_API_KEY` unset the API is unauthenticated.
 That is fine on localhost; do not expose it publicly that way, because
@@ -116,10 +124,10 @@ key and are not exercised by the test suite.
   (**4 files, 12 chunks**), answers two questions from the labelled
   extractive fallback with citations that pass the Checker, and reviews
   a sample diff (**4 findings**: 1 high, 1 medium, 2 low).
-- Tests: **32 passed** under pytest with `requirements.txt` installed
+- Tests: **34 passed** under pytest with `requirements.txt` installed
   (includes FastAPI flow, auth, payload limits, symlink/traversal
   rejection, cache invalidation, and fallback labelling);
-  **28 passed, 4 skipped** under plain `unittest` with no FastAPI
+  **28 passed, 6 skipped** under plain `unittest` with no FastAPI
   installed (the API tests skip).
 
 Timings printed by the demo are measured on your machine at run time;
@@ -143,10 +151,11 @@ no fixed latency numbers are claimed here.
 - Indexed code is untrusted input to the LLM prompt. The prompt frames
   it as data, and the Checker validates citations, but neither is a
   complete prompt-injection defence.
-- Deployment: a single-instance AWS EC2 setup (Docker Compose + Nginx,
-  HTTPS via Certbot when a domain is configured) is documented in
-  `deploy/aws-ec2.md`. It is **not currently deployed**; there is no
-  public demo URL.
+- Deployment: the public demo above runs on Vercel (FastAPI preset,
+  `vercel.json`, in-memory store, `PUBLIC_DEMO=1`). A single-instance
+  AWS EC2 setup (Docker Compose + Nginx, HTTPS via Certbot when a domain
+  is configured) is documented in `deploy/aws-ec2.md` for a persistent
+  deployment; it is not currently deployed to AWS.
 
 ## Future work
 
@@ -154,4 +163,4 @@ no fixed latency numbers are claimed here.
   labelled question set to compare retrieval quality.
 - AST-based chunking for Python, keeping class context on methods.
 - GitHub webhook intake for automatic PR review.
-- Live EC2 deployment with a public demo URL and measured latency.
+- Persistent EC2 deployment with measured latency, if the demo outgrows serverless cold starts.
