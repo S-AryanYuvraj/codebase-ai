@@ -115,6 +115,31 @@ class TestAPI(unittest.TestCase):
         finally:
             service.config.public_demo = old
 
+    def test_workspace_file_and_evaluator(self):
+        self.client.post("/api/index", json={"path": "sample_repo"})
+        workspace = self.client.get("/api/workspace")
+        self.assertEqual(workspace.status_code, 200)
+        names = [f["file"] for f in workspace.json()["files"]]
+        self.assertIn("shop/cart.py", names)
+        code = self.client.get("/api/file", params={"path": "shop/cart.py"})
+        self.assertEqual(code.status_code, 200)
+        self.assertIn("apply_discount", "\n".join(code.json()["lines"]))
+        # Traversal and unindexed files are refused.
+        for bad in ("../app/main.py", "/etc/passwd", "app/main.py",
+                    "shop/missing.py"):
+            self.assertEqual(
+                self.client.get("/api/file",
+                                params={"path": bad}).status_code, 400)
+        result = self.client.post("/api/evaluate")
+        self.assertEqual(result.status_code, 200)
+        body = result.json()
+        self.assertEqual(body["dataset_size"], 30)
+        self.assertEqual(body["passed"] + len(body["failures"]), 30)
+        ans = self.client.post("/api/ask", json={
+            "question": "How does apply_discount handle SAVE10?"})
+        self.assertTrue(ans.json()["trace"])
+        self.assertEqual(ans.json()["trace"][0]["actor"], "Planner")
+
     def test_home_and_static_frontend_load(self):
         home = self.client.get("/")
         self.assertEqual(home.status_code, 200)

@@ -44,6 +44,8 @@ def main():
         print(f"provider={ans['provider']} retrieved={ans['retrieved']} "
               f"citations={ans['citations']} verified={ans['verified']} "
               f"elapsed_ms={ans['elapsed_ms']}")
+        print("trace: " + " -> ".join(
+            e["actor"] + ":" + e["action"] for e in ans["trace"]))
         assert ans["verified"], "Checker rejected demo answer citations"
 
     review = svc.review(SAMPLE_DIFF)
@@ -51,6 +53,15 @@ def main():
     for f in review["findings"]:
         print(f"  [{f['severity']}] {f['file']}:{f['line']} "
               f"{f['rule']}: {f['message']}")
+    result = svc.evaluate()
+    print(f"\nEvaluator: {result['passed']}/{result['dataset_size']} passed, "
+          f"citation precision {result['citation_precision']:.2f}, "
+          f"recall {result['citation_recall']:.2f}, "
+          f"checker pass {result['checker_pass_rate']:.2f}, "
+          f"p50 {result['latency_ms']['p50']} ms, "
+          f"providers {result['providers']}")
+    for failure in result["failures"]:
+        print(f"  fail: {failure['question']} ({failure['failure']})")
     print("\nDemo OK: all answer citations passed the Checker.")
 
 

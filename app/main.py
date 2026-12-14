@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field
 
 from .service import CodebaseService
 
-app = FastAPI(title="Codebase AI", version="0.1.0")
+app = FastAPI(title="Codebase AI", version="2.0.0")
 service = CodebaseService()
 FRONTEND = os.path.join(os.path.dirname(__file__), "..", "frontend")
 
@@ -80,6 +80,33 @@ def review(req: ReviewRequest):
             413, "public demo review diffs are capped at 20000 characters")
     try:
         return service.review(req.diff)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+
+
+@app.get("/api/workspace", dependencies=[Depends(require_api_key)])
+def workspace():
+    if service.config.public_demo:
+        service.ensure_sample_indexed()
+    return service.workspace()
+
+
+@app.get("/api/file", dependencies=[Depends(require_api_key)])
+def read_file(path: str):
+    if service.config.public_demo:
+        service.ensure_sample_indexed()
+    try:
+        return service.read_file(path)
+    except (ValueError, OSError, UnicodeDecodeError):
+        raise HTTPException(400, "file is not available in the index") from None
+
+
+@app.post("/api/evaluate", dependencies=[Depends(require_api_key)])
+def evaluate():
+    if service.config.public_demo:
+        service.ensure_sample_indexed()
+    try:
+        return service.evaluate()
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
 

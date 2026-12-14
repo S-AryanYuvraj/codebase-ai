@@ -2,11 +2,15 @@
 
 I built this because LLM answers about code are hard to trust when they
 do not say where they came from. You ask a question about an indexed
-repo, the answer cites `[file:start-end]` ranges, and a Checker agent
-verifies each citation against the index before you see it. There is
-also a small heuristic diff reviewer. With no API key it answers from a
-labelled local extractive fallback, so the demo still runs offline once
-dependencies are installed.
+repo in a small workspace. A planner picks safe tools, an executor
+searches and reads code, the answer cites `[file:start-end]` ranges,
+and a Checker verifies each citation before you see it. Click a
+citation and the exact lines open beside the answer. If a citation
+fails the check, the harness retries with wider retrieval instead of
+shipping it. There is also a diff reviewer and an evaluator that runs
+30 golden questions and reports where the system gets it wrong. With
+no API key it answers from a labelled local extractive fallback, so
+the demo still runs offline once dependencies are installed.
 
 Live demo: https://codebase-ai-six.vercel.app
 It runs on Vercel in public-demo mode, so indexing is limited to the
@@ -19,26 +23,33 @@ index. First request after idle can be slow. Serverless cold start.
 
 ```mermaid
 flowchart LR
-    User([User]) --> Frontend[Web frontend]
-    Frontend --> API[FastAPI service]
-    API --> Indexer[Indexer agent]
-    API --> Retriever[Retriever agent]
-    Retriever --> Answer[Answer agent]
-    Answer --> Checker[Checker agent]
-    API --> Reviewer[Reviewer agent]
-    Indexer --> Storage[(SQLite default / PostgreSQL in Compose)]
-    Retriever --> Storage
-    API --> Cache[(In-memory default / Redis in Compose)]
-    Answer --> Gemini[Gemini LLM, optional]
+    User([User]) --> Workspace[Web workspace]
+    Workspace --> API[FastAPI service]
+    API --> Planner[Planner]
+    Planner --> Tools[Safe tools: list, search, read, review, checks]
+    Tools --> Index[(Indexed chunks)]
+    Tools --> Answer[Answer step]
+    Answer --> Checker[Checker]
+    Checker -->|citation failed, retry| Tools
+    Checker -->|verified| Workspace
+    API --> Evaluator[Evaluator, 30 golden questions]
+    Evaluator --> Planner
+    Answer --> Model[Model API, optional]
 ```
 
 The Indexer scans a repository and stores code chunks with exact line
-ranges. For a question, the Retriever finds relevant chunks and the
-Answer agent drafts a response with citations. Then the Checker
-verifies every citation against the index before the answer is
-returned. It checks that citations exist and cover the claimed lines.
-It cannot prove the prose interpretation is correct, and I do not
-pretend otherwise.
+ranges. For a question, the planner picks tools, the executor searches
+and reads the best chunk, the Answer step drafts a response with
+citations, and the Checker verifies every citation against the index.
+A failed check retries with wider retrieval, at most twice, then falls
+back to a labelled extractive answer. Every step is returned as a
+trace and shown in the workspace. The Checker proves citations exist
+and cover the claimed lines. It cannot prove the prose interpretation
+is correct, and I do not pretend otherwise.
+
+Tools only read the index. There is no shell tool and no arbitrary
+file read. The code viewer serves a file only when that file is in
+the index, resolves inside the indexed repo, and is not a symlink.
 
 The Reviewer is separate. It checks unified diffs with deterministic
 rules for secrets, unsafe code, and missing tests. Think of it as a
@@ -47,13 +58,33 @@ GitHub webhook integration yet. Gemini is the configured model
 provider, with a labelled local fallback when no API key is available
 or a provider call fails.
 
-| Agent | File | What it does |
+| Part | File | What it does |
 |---|---|---|
+| Planner + executor | `app/harness.py` | Picks tools, runs the loop, retries failed citations, records the trace |
+| Tools | `app/harness.py` | list_files, search_code, read_chunk, review_diff, run_checks. Index reads only |
 | Indexer | `app/agents/indexer.py` | Scans repo, chunks by function/class (window fallback), exact line ranges; never follows symlinks |
 | Retriever | `app/agents/retriever.py` | TF-IDF scoring, snake/camelCase-aware tokens, symbol boost |
-| Answer | `app/agents/answer.py` + `app/llm.py` | LLM answer over retrieved chunks, extractive fallback |
+| Answer | `app/agents/answer.py` + `app/llm.py` | Model answer over retrieved chunks, extractive fallback |
 | Checker | `app/agents/checker.py` | Flags any citation not covered by an indexed chunk |
 | Reviewer | `app/agents/reviewer.py` | Offline diff review rules with severity + line numbers |
+| Evaluator | `app/evaluator.py` + `app/golden.py` | 30 golden questions, accuracy, citation precision and recall, checker pass rate, latency, failures |
+
+## Evaluator
+
+`POST /api/evaluate` runs 30 golden questions about the sample shop
+through the same harness. A case passes only when the expected file is
+the top citation, the answer touches the expected keywords, and the
+Checker passes. Most questions name the function. A few are plain
+paraphrases, which is where TF-IDF is weakest.
+
+In my last local run with the labelled fallback, 27 of 30 passed.
+Citation precision was 1.00, citation recall 0.90, checker pass rate
+1.00, and p50 latency was about 2 ms on this machine. The 3 failures
+were ranking misses, where the right file was retrieved but not first.
+Run it in the demo Evaluator tab to see current numbers and the
+failure list. These numbers describe this small sample repo with
+fallback answers. They are not a claim about code in general or
+about a live model.
 
 Stack: Python 3.10+ (Docker image: 3.12), FastAPI, React 18 + Vite 5
 (optional frontend), SQLite/PostgreSQL 16, in-memory cache/Redis 7,
@@ -79,9 +110,11 @@ docker compose up --build               # http://localhost:8000
 cd frontend-react && npm install && npm run dev
 ```
 
-API: `GET /` (static frontend), `GET /api/health`,
-`POST /api/index {path}`, `POST /api/ask {question, top_k}`,
-`POST /api/review {diff}`. Health reports the store/cache actually in
+API: `GET /` (workspace), `GET /api/health`,
+`POST /api/index {path}`, `POST /api/ask {question, top_k}` with plan,
+trace and attempts in the response, `GET /api/workspace`,
+`GET /api/file?path=...` for indexed files only,
+`POST /api/evaluate`, `POST /api/review {diff}`. Health reports the store/cache actually in
 use (`sqlite`/`postgresql`/`memory`, `memory`/`redis`), so a fallback is
 visible instead of silent.
 
@@ -131,15 +164,17 @@ key and are not exercised by the test suite.
 ## What the demo and tests cover
 
 The demo (`python3 scripts/demo.py`, no API key) indexes the sample
-repo (4 files, 12 chunks), answers two questions from the labelled
+repo (8 files, 29 chunks), answers two questions from the labelled
 extractive fallback with citations that pass the Checker, and reviews
 a sample diff (4 findings: 1 high, 1 medium, 2 low).
 
-Tests: 34 passed under pytest with `requirements.txt` installed. That
-covers the FastAPI flow, auth, payload limits, symlink/traversal
-rejection, cache invalidation, and fallback labelling. Under plain
-`unittest` with no FastAPI installed it is 28 passed, 6 skipped,
-because the API tests skip.
+Tests: 48 passed under pytest with `requirements.txt` installed. That
+covers the planner, tool loop, citation retry with a fake model that
+cites a line range that does not exist, evaluator metrics, the
+FastAPI flow, workspace and code viewer refusal paths, auth, payload
+limits, symlink/traversal rejection, cache invalidation, and fallback
+labelling. Under plain `unittest` with no FastAPI installed the API
+tests skip.
 
 Timings printed by the demo are measured on your machine at run time;
 no fixed latency numbers are claimed here.
@@ -170,8 +205,10 @@ no fixed latency numbers are claimed here.
 
 ## Things I would do next
 
-- Embedding-based semantic retrieval alongside TF-IDF, with a small
-  labelled question set to compare retrieval quality.
+- Embedding-based semantic retrieval alongside TF-IDF. The golden set
+  already exists, so the comparison can be measured instead of argued.
+- A model based planner behind the same plan shape, once a key is
+  configured and the evaluator can judge whether it actually helps.
 - AST-based chunking for Python, keeping class context on methods.
 - GitHub webhook intake for automatic PR review.
 - Persistent EC2 deployment with measured latency, if the demo outgrows serverless cold starts.

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Codebase AI: codebase Q&A with citation checking and diff review.">
-<title>Codebase AI: ask your codebase, check the citations</title>
+<meta name="description" content="Codebase AI: ask a codebase, see the agent trace, click citations to the exact code lines, and run the evaluator.">
+<title>Codebase AI workspace</title>
 <link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
@@ -12,100 +12,136 @@
   <a class="brand" href="/" aria-label="Codebase AI home">
     <span class="brand-mark" aria-hidden="true">&lt;/&gt;</span>
     <span>Codebase AI</span>
+    <span class="brand-sub">agent harness + evaluator</span>
   </a>
   <nav class="top-actions" aria-label="Project links">
     <span class="live-badge"><span class="live-dot" aria-hidden="true"></span>Live demo</span>
-    <a class="github-link" href="https://github.com/S-AryanYuvraj/codebase-ai" target="_blank" rel="noopener">GitHub ↗</a>
+    <a class="github-link" href="https://github.com/S-AryanYuvraj/codebase-ai" target="_blank" rel="noopener">GitHub</a>
   </nav>
 </header>
 
 <main>
-  <section class="hero" aria-labelledby="page-title">
-    <p class="eyebrow">Five small agents, one of them checks citations</p>
-    <h1 id="page-title">Ask your codebase.<br><span>Check where each answer came from.</span></h1>
-    <p class="lede">Every answer cites exact <code>file:line</code> ranges, and a Checker agent verifies each citation before you see it.</p>
-    <p class="demo-note" id="demoNote">This demo only indexes the sample repo. Answers use the labelled fallback until a Gemini key is configured.</p>
+  <section class="intro" aria-labelledby="page-title">
+    <div>
+      <h1 id="page-title">Ask the code. Watch the agents work. Click the proof.</h1>
+      <p>A planner picks safe tools, the executor searches and reads code, and a Checker verifies every citation before you see the answer. If a citation fails, it retries.</p>
+    </div>
     <ul class="stats" aria-label="Project highlights">
-      <li><strong>5</strong> agents</li>
-      <li><strong>Citation</strong> checker</li>
-      <li><strong>34</strong> tests</li>
-      <li><strong>4 files · 12 chunks</strong> sample repo</li>
+      <li><strong id="statFiles">8 files</strong><span>sample shop</span></li>
+      <li><strong>30</strong><span>golden questions</span></li>
+      <li><strong id="statTests">48 tests</strong><span>harness + evaluator</span></li>
+      <li><strong>Trace</strong><span>every step shown</span></li>
     </ul>
   </section>
 
-  <section class="architecture" aria-label="How it works">
-    <ol class="flow">
-      <li><strong>Indexer</strong><small>chunks code</small></li>
-      <li class="arrow" aria-hidden="true">→</li>
-      <li><strong>Retriever</strong><small>TF-IDF search</small></li>
-      <li class="arrow" aria-hidden="true">→</li>
-      <li><strong>Answer</strong><small>cites file:line</small></li>
-      <li class="arrow" aria-hidden="true">→</li>
-      <li class="checker"><strong>Checker</strong><small>verifies citations</small></li>
-      <li class="plus" aria-hidden="true">+</li>
-      <li class="reviewer"><strong>Reviewer</strong><small>checks diffs</small></li>
-    </ol>
-  </section>
+  <div class="tabs" role="tablist" aria-label="Workspace views">
+    <button type="button" role="tab" aria-selected="true" data-tab="ask" class="tab active">Ask workspace</button>
+    <button type="button" role="tab" aria-selected="false" data-tab="evaluator" class="tab">Evaluator</button>
+    <button type="button" role="tab" aria-selected="false" data-tab="review" class="tab">PR reviewer</button>
+  </div>
 
-  <section class="card" aria-labelledby="ask-title">
-    <div class="card-head">
-      <div>
-        <p class="step">Try it</p>
-        <h2 id="ask-title">Ask the sample repo</h2>
+  <section id="panel-ask" class="workspace" aria-label="Ask workspace">
+    <aside class="pane files-pane" aria-label="Indexed files and history">
+      <div class="pane-head">
+        <h2>Sample shop</h2>
+        <p class="repo-status" id="repoStatus" role="status">
+          <span class="status-dot warming" aria-hidden="true"></span>
+          <span id="repoStatusText">Warming up</span>
+        </p>
       </div>
-      <p class="repo-status" id="repoStatus" role="status">
-        <span class="status-dot warming" aria-hidden="true"></span>
-        <span id="repoStatusText">Warming up sample repo…</span>
-      </p>
-    </div>
+      <div id="fileTree" class="file-tree" aria-live="polite">
+        <p class="empty">Loading files</p>
+      </div>
+      <div class="history-head">
+        <h3>History</h3>
+        <button type="button" id="clearHistory" class="ghost">Clear</button>
+      </div>
+      <div id="history" class="history">
+        <p class="empty">Questions you ask will stay here.</p>
+      </div>
+    </aside>
 
-    <div class="chips" aria-label="Sample questions">
-      <button type="button" class="chip" data-question="How does apply_discount handle the SAVE10 coupon?">How does SAVE10 discount work?</button>
-      <button type="button" class="chip" data-question="How are passwords hashed and verified?">How are passwords hashed?</button>
-      <button type="button" class="chip" data-question="How are session tokens generated?">How are session tokens generated?</button>
-      <button type="button" class="chip" data-question="What happens when a cart item has a negative price?">What if a price is negative?</button>
-    </div>
+    <section class="pane chat-pane" aria-label="Question and answer thread">
+      <div class="chips" aria-label="Sample questions">
+        <button type="button" class="chip" data-question="How does apply_discount handle the SAVE10 coupon?">SAVE10 discount</button>
+        <button type="button" class="chip" data-question="How are passwords hashed and verified?">Password hashing</button>
+        <button type="button" class="chip" data-question="Can a customer stop a parcel that already left?">Cancel a shipped order</button>
+        <button type="button" class="chip" data-question="When do customers pay nothing for delivery?">Free delivery</button>
+        <button type="button" class="chip" data-question="How does verify_payment_signature check a payment?">Payment signature</button>
+      </div>
+      <div id="thread" class="thread" aria-live="polite">
+        <div class="empty-state">
+          <strong>One answer is loading for you.</strong>
+          <span>Then ask your own question about the sample shop.</span>
+        </div>
+      </div>
+      <form id="askForm" class="composer">
+        <label class="sr-only" for="question">Question about the sample repo</label>
+        <textarea id="question" rows="2" maxlength="2000" placeholder="Ask about the sample shop, for example: where is stock reserved?"></textarea>
+        <button id="askBtn" class="primary" type="submit">Ask</button>
+      </form>
+      <p class="hint">Enter sends. Shift plus Enter adds a line. First request after idle can take a few seconds.</p>
+    </section>
 
-    <form id="askForm">
-      <label class="sr-only" for="question">Question about the sample repo</label>
-      <textarea id="question" rows="2" maxlength="2000" placeholder="Ask about the sample repo…">How does apply_discount handle the SAVE10 coupon?</textarea>
-      <button id="askBtn" class="primary" type="submit">Ask</button>
-    </form>
-    <p class="hint">Tap a sample question, or type your own. First request after idle can take a few seconds.</p>
-
-    <div id="askResult" class="result" hidden aria-live="polite"></div>
+    <aside class="pane code-pane" aria-label="Code viewer">
+      <div class="pane-head">
+        <h2 id="codeTitle">Code viewer</h2>
+        <span id="codeMeta" class="code-meta">Click a file or citation</span>
+      </div>
+      <div id="codeViewer" class="code-viewer">
+        <p class="empty">The exact lines behind an answer will open here, highlighted.</p>
+      </div>
+    </aside>
   </section>
 
-  <section class="card" aria-labelledby="review-title">
-    <div class="card-head">
+  <section id="panel-evaluator" class="panel" hidden aria-label="Evaluator">
+    <div class="panel-head">
       <div>
-        <p class="step">Second agent workflow</p>
-        <h2 id="review-title">Try the PR reviewer</h2>
+        <h2>Evaluator</h2>
+        <p>Thirty golden questions run through the same harness you just used. A case passes only when the expected file is the top citation, the answer touches the expected keywords, and the Checker passes.</p>
+      </div>
+      <button type="button" id="evalBtn" class="primary">Run evaluator</button>
+    </div>
+    <div id="evalResult" aria-live="polite">
+      <div class="empty-state">
+        <strong>No run yet.</strong>
+        <span>Run it to see accuracy, citation precision and recall, checker pass rate, latency, and the failures.</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="panel-review" class="panel" hidden aria-label="PR reviewer">
+    <div class="panel-head">
+      <div>
+        <h2>PR reviewer</h2>
+        <p>Sample code change with 2 intentional mistakes. Run review to see the reviewer catch them, then edit the diff and run it again.</p>
       </div>
       <span class="mini-badge">Sample diff</span>
     </div>
-    <p class="card-copy">Sample code change with 2 intentional mistakes. Run review to see the reviewer catch them.</p>
-    <details class="sample-diff">
-      <summary>View the sample diff <span>(intentional mistakes, for demonstration only)</span></summary>
-      <label class="sr-only" for="diff">Sample unified diff to review</label>
-      <textarea id="diff" class="diff" rows="7" spellcheck="false">+++ b/shop/pay.py
+    <label class="sr-only" for="diff">Unified diff to review</label>
+    <textarea id="diff" class="diff" rows="8" spellcheck="false">+++ b/shop/pay.py
 @@ -1,2 +1,4 @@
  import os
 +API_KEY = "demo-secret-value"
 +print("debug")</textarea>
-    </details>
     <div class="actions">
       <button id="reviewBtn" class="primary" type="button">Review sample diff</button>
     </div>
     <div id="reviewResult" class="result" hidden aria-live="polite"></div>
   </section>
 
-  <details class="advanced" id="advancedSettings" hidden>
-    <summary>Advanced settings (local use)</summary>
+  <details class="advanced" id="advancedSettings">
+    <summary>Run it on your own repo, and settings</summary>
     <div class="advanced-body">
+      <ol class="steps">
+        <li>Clone the repo from GitHub and install requirements.</li>
+        <li>Start it with <code>uvicorn app.main:app --port 8000</code>.</li>
+        <li>Set <code>INDEX_ROOT</code> to the folder that holds your repo, then index its path below.</li>
+        <li>Optional: set <code>APP_API_KEY</code> on the server and paste the same key here. Set a model key in the server environment for model answers. No key means labelled extractive fallback.</li>
+      </ol>
       <label for="apiKey">API key <span>only if the server sets APP_API_KEY</span></label>
       <input id="apiKey" type="password" autocomplete="off" placeholder="Leave empty for local use">
-      <label for="path">Repo path <span>relative to INDEX_ROOT</span></label>
+      <label for="path">Repo path <span>relative to INDEX_ROOT, local installs only</span></label>
       <div class="inline-action">
         <input id="path" value="sample_repo">
         <button id="indexBtn" type="button">Index</button>
@@ -115,8 +151,8 @@
   </details>
 
   <footer>
-    <p>FastAPI · Python · TF-IDF retrieval · Gemini-ready · Docker</p>
-    <p><a href="https://github.com/S-AryanYuvraj/codebase-ai" target="_blank" rel="noopener">View source, architecture, and tests on GitHub</a></p>
+    <p id="demoNote">Public demo indexes the bundled sample shop only. No model key is configured here, so answers are labelled extractive fallback with citations checked against the index.</p>
+    <p>FastAPI, Python, TF-IDF retrieval, planner and tool loop, golden set evaluator, Docker.</p>
   </footer>
 </main>
 <script src="/static/app.js"></script>

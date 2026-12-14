@@ -52,7 +52,7 @@ absolute server paths.
 ## Optional API key
 With `APP_API_KEY` unset the API is unauthenticated, which is only
 appropriate on localhost. Setting it requires an `X-API-Key` header
-(constant-time comparison) on the index/ask/review endpoints; health
+(constant-time comparison) on the index, ask, workspace, file, evaluate and review endpoints; health
 stays public. There is no user account system and no CORS middleware:
 the frontends are same-origin or proxied.
 
@@ -69,3 +69,19 @@ Single AWS EC2 instance with Docker Compose and Nginx is the documented
 deployment target (see `deploy/aws-ec2.md`). That matches the current
 scale: one app process, private database/cache ports, public traffic
 only through Nginx. It is documented, not currently deployed.
+
+## Harness before a model planner
+The planner is rule based. It picks from safe tools that only read the
+index, the executor runs them with step and retry caps, and every step
+is returned as a trace. A failed citation check retries with wider
+retrieval, then falls back to a labelled extractive answer. A model
+planner can use the same plan shape later. I want the evaluator to
+prove it helps before adding model cost and unpredictability.
+
+## Evaluator with a strict pass rule
+Thirty golden questions run through the same harness as the UI. A case
+passes only when the expected file is the top citation, expected
+keywords are touched, and the Checker passes. The strict top citation
+rule matters. It caught ranking misses that a looser rule hid. The set
+covers the sample shop only, so the numbers are a regression signal,
+not a general claim.
