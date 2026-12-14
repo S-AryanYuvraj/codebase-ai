@@ -1,1 +1,17 @@
-{"$schema":"https://openapi.vercel.sh/vercel.json","functions":{"app/main.py":{"includeFiles":"{sample_repo/**,frontend/**}","maxDuration":30}}}
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "env": {
+    "PUBLIC_DEMO": "1",
+    "DATABASE_URL": ":memory:",
+    "LLM_PROVIDER": "gemini",
+    "RATE_LIMIT_ENABLED": "1",
+    "WORKSPACE_TTL_SECONDS": "1800",
+    "WORKSPACE_MAX_COUNT": "20"
+  },
+  "functions": {
+    "app/main.py": {
+      "includeFiles": "{sample_repo/**,frontend/**}",
+      "maxDuration": 30
+    }
+  }
+}

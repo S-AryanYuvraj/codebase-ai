@@ -20,7 +20,6 @@ def _percentile(values, pct):
 
 def evaluate(harness, chunks, dataset=None):
     dataset = dataset if dataset is not None else GOLDEN
-    chunk_text = {c.citation: c.text.lower() for c in chunks}
     cases = []
     latencies = []
     total_citations = 0
@@ -51,9 +50,10 @@ def evaluate(harness, chunks, dataset=None):
         if file_hit:
             expected_file_hits += 1
 
+        # Keywords must appear in the answer text itself. Searching
+        # the cited chunk text too would credit answers that never
+        # mention the keyword (the chunk almost always contains it).
         haystack = result.get("text", "").lower()
-        for citation in citations:
-            haystack += " " + chunk_text.get(citation, "")
         keyword_hits = [k for k in item["keywords"]
                         if k.lower() in haystack]
         keyword_ratio = (len(keyword_hits) / len(item["keywords"])

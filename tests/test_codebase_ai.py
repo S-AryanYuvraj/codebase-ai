@@ -146,10 +146,12 @@ class TestStoreAndService(unittest.TestCase):
             store=InMemoryStore(), cache=MemoryCache())
         idx = svc.index(SAMPLE)
         self.assertGreater(idx["chunks"], 0)
-        ans = svc.ask("how does apply_discount handle the SAVE10 coupon")
+        ans = svc.ask("how does apply_discount handle the SAVE10 coupon",
+                      source_id=idx["source_id"])
         self.assertTrue(ans["verified"], ans)
         self.assertTrue(any("cart.py" in c for c in ans["citations"]))
-        again = svc.ask("how does apply_discount handle the SAVE10 coupon")
+        again = svc.ask("how does apply_discount handle the SAVE10 coupon",
+                        source_id=idx["source_id"])
         self.assertTrue(again["cached"])
 
     def test_index_outside_root_rejected(self):
@@ -183,9 +185,11 @@ class TestSecurityBoundaries(unittest.TestCase):
             os.symlink(os.path.join(outside, "secret.py"),
                        os.path.join(inside, "linkfile.py"))
             svc = self._service(inside)
-            svc.index(".")
-            texts = " ".join(c.text for c in svc.store.all_chunks())
-            self.assertNotIn("outside_secret", texts)
+            idx = svc.index(".")
+            self.assertEqual([f["file"] for f in idx["files"]],
+                             ["ok.py"])
+            code = svc.read_file("ok.py", source_id=idx["source_id"])
+            self.assertNotIn("outside_secret", "\n".join(code["lines"]))
             with self.assertRaises(ValueError):
                 svc.index("linkdir")
             with self.assertRaises(ValueError):
@@ -231,13 +235,15 @@ class TestSecurityBoundaries(unittest.TestCase):
             with open(path, "w") as fh:
                 fh.write("def value():\n    return 'first'\n")
             svc = self._service(td)
-            svc.index(".")
-            first = svc.ask("what does value return")
+            first_idx = svc.index(".")
+            first = svc.ask("what does value return",
+                            source_id=first_idx["source_id"])
             self.assertIn("value", first["text"])
             with open(path, "w") as fh:
                 fh.write("def value():\n    return 'second changed'\n")
-            svc.index(".")
-            second = svc.ask("what does value return")
+            second_idx = svc.index(".")
+            second = svc.ask("what does value return",
+                             source_id=second_idx["source_id"])
             self.assertFalse(second["cached"])
 
     def test_unknown_provider_labelled_as_mock(self):
@@ -273,11 +279,14 @@ class TestSecurityBoundaries(unittest.TestCase):
 
     def test_health_stats_have_no_absolute_paths(self):
         svc = self._service(ROOT)
-        svc.index("sample_repo")
+        idx = svc.index("sample_repo")
         stats = svc.stats()
-        self.assertEqual(stats["indexed_path"], "sample_repo")
-        self.assertEqual(stats["store"], "memory")
-        self.assertEqual(stats["cache"], "memory")
+        # Health must not identify any live workspace.
+        for key in ("indexed_path", "source", "source_id", "chunks",
+                    "files", "store", "cache"):
+            self.assertNotIn(key, stats)
+        self.assertNotIn(idx["source_id"], str(stats))
+        self.assertNotIn(ROOT, str(stats))
         self.assertFalse(stats["auth_required"])
 
 

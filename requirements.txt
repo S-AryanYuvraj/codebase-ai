@@ -1,6 +1,8 @@
 # Runtime (Python 3.10+; Docker image uses 3.12)
 fastapi>=0.110,<1.0
 uvicorn[standard]>=0.29,<1.0
+# Multipart parsing for POST /api/import/zip (FastAPI UploadFile).
+python-multipart>=0.0.9,<1.0
 # PostgreSQL store and Redis cache used by docker-compose.
 # The core agents are stdlib-only; these are imported lazily.
 psycopg[binary]>=3.2,<4.0

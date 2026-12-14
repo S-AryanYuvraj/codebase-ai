@@ -13,11 +13,45 @@ no API key it answers from a labelled local extractive fallback, so
 the demo still runs offline once dependencies are installed.
 
 Live demo: https://codebase-ai-six.vercel.app
-It runs on Vercel in public-demo mode, so indexing is limited to the
-bundled `sample_repo`. No LLM API key is configured there, which means
-answers come from the labelled local extractive fallback
-(`provider: mock (no API key)`) with citations checked against the
-index. First request after idle can be slow. Serverless cold start.
+It runs on Vercel in public-demo mode. The sample shop loads first so
+the workspace is already working, and you can replace it with a public
+GitHub repo URL, a zip upload, or the sample again. No LLM API key is
+configured there, which means answers come from the labelled local
+extractive fallback (`provider: mock (no API key)`) with citations
+checked against the index. First request after idle can be slow.
+Serverless cold start.
+
+## Bringing a repo in
+
+There are three inputs in the workspace:
+
+1. Public GitHub URL, for example
+   `https://github.com/owner/repo` or a branch page ending in
+   `/tree/<branch>`. Private repos do not work because no GitHub token
+   is used. The server only fetches from GitHub API and download hosts.
+2. Zip upload, by drag and drop or file picker. The hosted demo caps
+   this at 4 MB because of the platform request limit. The app cap for
+   a local install is 10 MB.
+3. The bundled sample shop, one click, also loaded on first open.
+
+Imports are held in memory and never extracted to disk. Archive,
+uncompressed size, entry count, file count, file size and total text
+are capped. Secret files, binaries, dependency folders, hidden files,
+symlinks and unsafe paths are skipped and counted in the result.
+Supported text and code extensions are Python, JavaScript, TypeScript,
+Java, Go, Ruby, Markdown, text, SQL, HTML and CSS.
+
+Each import gets its own session workspace on the server, with a
+30 minute idle limit. Another visitor loading the sample does not
+replace your import on that instance, and calls without your session
+id cannot read it. On the hosted demo a workspace can still expire
+when a later request lands on a fresh instance. The API then returns a
+clear workspace expired error instead of quietly answering from the
+sample, and the fix is to import again. Recent imports in the browser
+store only label, URL and time, never zip contents or session ids.
+Secret looking files and high confidence secret values are skipped or
+redacted before indexing, but that filter is not a guarantee. Do not
+upload private secrets.
 
 ## How a question flows through it
 
@@ -48,8 +82,9 @@ and cover the claimed lines. It cannot prove the prose interpretation
 is correct, and I do not pretend otherwise.
 
 Tools only read the index. There is no shell tool and no arbitrary
-file read. The code viewer serves a file only when that file is in
-the index, resolves inside the indexed repo, and is not a symlink.
+file read. The code viewer serves indexed content only. For a local
+path it also checks the file resolves inside the indexed repo and is
+not a symlink. Imported GitHub and zip content is served from memory.
 
 The Reviewer is separate. It checks unified diffs with deterministic
 rules for secrets, unsafe code, and missing tests. Think of it as a
@@ -62,7 +97,8 @@ or a provider call fails.
 |---|---|---|
 | Planner + executor | `app/harness.py` | Picks tools, runs the loop, retries failed citations, records the trace |
 | Tools | `app/harness.py` | list_files, search_code, read_chunk, review_diff, run_checks. Index reads only |
-| Indexer | `app/agents/indexer.py` | Scans repo, chunks by function/class (window fallback), exact line ranges; never follows symlinks |
+| Indexer | `app/agents/indexer.py` | Scans a local repo or imported files, chunks by function/class (window fallback), exact line ranges; never follows symlinks |
+| Importer | `app/importer.py` | Public GitHub URL and zip inputs with host, size, path and secret checks |
 | Retriever | `app/agents/retriever.py` | TF-IDF scoring, snake/camelCase-aware tokens, symbol boost |
 | Answer | `app/agents/answer.py` + `app/llm.py` | Model answer over retrieved chunks, extractive fallback |
 | Checker | `app/agents/checker.py` | Flags any citation not covered by an indexed chunk |
@@ -77,10 +113,11 @@ the top citation, the answer touches the expected keywords, and the
 Checker passes. Most questions name the function. A few are plain
 paraphrases, which is where TF-IDF is weakest.
 
-In my last local run with the labelled fallback, 27 of 30 passed.
+In my last local run with the labelled fallback, 21 of 30 passed.
 Citation precision was 1.00, citation recall 0.90, checker pass rate
-1.00, and p50 latency was about 2 ms on this machine. The 3 failures
-were ranking misses, where the right file was retrieved but not first.
+1.00, and p50 latency was about 2 ms on this machine. Keywords are
+checked in the answer text only, not in the cited code, so this is a
+stricter number than an earlier run that counted both.
 Run it in the demo Evaluator tab to see current numbers and the
 failure list. These numbers describe this small sample repo with
 fallback answers. They are not a claim about code in general or
@@ -111,18 +148,23 @@ cd frontend-react && npm install && npm run dev
 ```
 
 API: `GET /` (workspace), `GET /api/health`,
-`POST /api/index {path}`, `POST /api/ask {question, top_k}` with plan,
+`POST /api/import/github {url}`, `POST /api/import/zip` with multipart
+field `file`, `POST /api/import/sample`, `POST /api/index {path}` for a
+local path, `POST /api/ask {question, top_k, source_id}` with plan,
 trace and attempts in the response, `GET /api/workspace`,
 `GET /api/file?path=...` for indexed files only,
-`POST /api/evaluate`, `POST /api/review {diff}`. Health reports the store/cache actually in
+`POST /api/evaluate`, `POST /api/review {diff}`. Import responses return
+a `source_id`. Send it back on later calls so an expired imported
+workspace fails clearly instead of switching repos. Full contract:
+`docs/import-api.md`. Health reports the store/cache actually in
 use (`sqlite`/`postgresql`/`memory`, `memory`/`redis`), so a fallback is
 visible instead of silent.
 
-Indexing is restricted to paths under `INDEX_ROOT` (default: repository
-root; relative paths resolve against it). `..` traversal and symlinks
-pointing outside the root are rejected or skipped, hidden directories
-and `.env*` files are not indexed, and file/count limits apply
-(`MAX_FILE_BYTES`, `MAX_INDEX_FILES`).
+Local path indexing is restricted to paths under `INDEX_ROOT`
+(default: repository root; relative paths resolve against it). `..`
+traversal and symlinks pointing outside the root are rejected or
+skipped. GitHub and zip imports use the separate caps above. In every
+input, hidden and secret files are skipped and file/count limits apply.
 
 ## Settings
 
@@ -135,17 +177,23 @@ Environment variables only; the app does not load a `.env` file itself
 | `LLM_PROVIDER` | `gemini` | `gemini` \| `mock` \| `openai` \| `claude` |
 | `GEMINI_API_KEY` | empty | Empty = labelled local extractive fallback |
 | `LLM_MODEL` | provider default | Optional model override |
-| `APP_API_KEY` | empty | If set, `/api/index`, `/api/ask`, `/api/review` require an `X-API-Key` header |
+| `APP_API_KEY` | empty | If set, import, index, ask, workspace, file, evaluate and review calls require an `X-API-Key` header |
 | `DATABASE_URL` | local SQLite file | `sqlite:///...`, `:memory:`, or `postgresql://...` |
 | `REDIS_URL` | empty (in-memory) | `redis://...` for the Redis cache |
 | `INDEX_ROOT` | repository root | Only paths under here may be indexed |
 | `POSTGRES_PASSWORD` | required by Compose | No default; use a long URL-safe value |
-| `PUBLIC_DEMO` | empty (off) | `1` = hosted demo: sample-repo-only indexing, auto-index per instance, 20k-char review cap |
+| `PUBLIC_DEMO` | empty (off) | `1` = hosted demo: sample loads first, GitHub and zip imports allowed with caps, local path indexing sample-only, 20k-char review cap |
+| `IMPORT_MAX_ARCHIVE_BYTES` | 10485760 | Compressed GitHub or zip archive cap |
+| `IMPORT_MAX_UNCOMPRESSED_BYTES` | 26214400 | Total uncompressed archive cap |
+| `IMPORT_MAX_FILES` | 500 | Indexable files per import |
+| `IMPORT_MAX_ENTRIES` | 10000 | Archive entries checked |
+| `IMPORT_MAX_TOTAL_TEXT_BYTES` | 5242880 | Total indexed text per import |
+| `GITHUB_TIMEOUT_SECONDS` | 10 | Timeout for each GitHub request |
 
 One warning on auth: with `APP_API_KEY` unset the API is unauthenticated.
 That is fine on localhost; do not expose it publicly that way, because
-anyone who can reach it could index code under `INDEX_ROOT`, read
-answers about it, and spend LLM quota. Set `APP_API_KEY` first (both
+anyone who can reach it could import code, index code under
+`INDEX_ROOT`, read answers about it, and spend LLM quota. Set `APP_API_KEY` first (both
 frontends have a field for it).
 
 ## Which model answers
@@ -168,12 +216,13 @@ repo (8 files, 29 chunks), answers two questions from the labelled
 extractive fallback with citations that pass the Checker, and reviews
 a sample diff (4 findings: 1 high, 1 medium, 2 low).
 
-Tests: 48 passed under pytest with `requirements.txt` installed. That
+Tests: 108 passed under pytest with `requirements.txt` installed. That
 covers the planner, tool loop, citation retry with a fake model that
-cites a line range that does not exist, evaluator metrics, the
-FastAPI flow, workspace and code viewer refusal paths, auth, payload
-limits, symlink/traversal rejection, cache invalidation, and fallback
-labelling. Under plain `unittest` with no FastAPI installed the API
+cites a line range that does not exist, evaluator metrics, GitHub and
+zip import success and refusal paths, SSRF and redirect checks, zip
+slip, symlink, bomb and secret handling, workspace expiry, the
+FastAPI flow, code viewer refusal paths, auth, payload limits, cache
+invalidation, and fallback labelling. Under plain `unittest` with no FastAPI installed the API
 tests skip.
 
 Timings printed by the demo are measured on your machine at run time;
@@ -192,8 +241,14 @@ no fixed latency numbers are claimed here.
   `REDIS_URL` point at them (schema in `db/schema.sql`); if they are
   unreachable it falls back and `/api/health` shows the fallback. This
   path has not been load-tested, so no performance numbers are claimed.
-- One index at a time: indexing a new path replaces the previous index,
-  and cached answers are invalidated on every index run.
+- Session workspaces are in memory, capped, and expire after 30 idle
+  minutes. On serverless hosting an imported workspace can expire
+  between requests when the next request lands on another instance.
+  The evaluator golden set only describes the sample shop, so it refuses
+  to run on an imported repo instead of printing misleading numbers.
+- Public GitHub imports use the unauthenticated GitHub quota. On shared
+  hosting that quota can run out, and the API returns the rate limit
+  error plainly. No token is stored or sent.
 - Indexed code is untrusted input to the LLM prompt. The prompt frames
   it as data, and the Checker validates citations, but neither is a
   complete prompt-injection defence.

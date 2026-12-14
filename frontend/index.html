@@ -27,11 +27,99 @@
       <p>A planner picks safe tools, the executor searches and reads code, and a Checker verifies every citation before you see the answer. If a citation fails, it retries.</p>
     </div>
     <ul class="stats" aria-label="Project highlights">
-      <li><strong id="statFiles">8 files</strong><span>sample shop</span></li>
+      <li><strong id="statFiles">8 files</strong><span id="statFilesLabel">sample shop</span></li>
       <li><strong>30</strong><span>golden questions</span></li>
-      <li><strong id="statTests">48 tests</strong><span>harness + evaluator</span></li>
+      <li><strong id="statTests">108 tests</strong><span>harness + evaluator</span></li>
       <li><strong>Trace</strong><span>every step shown</span></li>
     </ul>
+  </section>
+
+  <section class="import-panel" id="importPanel" aria-labelledby="importTitle">
+    <div class="import-head">
+      <div>
+        <h2 id="importTitle">Start with your code, or use the sample</h2>
+        <p>The sample shop loads below either way. Each visit gets its own workspace session, so another visitor importing a repo does not replace yours. Import a repo and the file tree, answers, citations, and history switch to that repo.</p>
+      </div>
+      <button type="button" id="resetImport" class="ghost">Reset import form</button>
+    </div>
+
+    <div class="import-grid">
+      <form class="import-card" id="githubForm" novalidate>
+        <h3>GitHub repo</h3>
+        <label for="githubUrl">Public repository URL</label>
+        <input id="githubUrl" name="githubUrl" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+               placeholder="https://github.com/owner/repo"
+               aria-describedby="githubHint">
+        <p class="import-hint" id="githubHint">Public repos only. Paste the repo home page or a branch page, for example github.com/owner/repo/tree/main.</p>
+        <button type="submit" id="githubImportBtn" class="primary import-btn">Import from GitHub</button>
+      </form>
+
+      <div class="import-card">
+        <h3>Zip file</h3>
+        <label for="zipFile">Repository zip, up to 4 MB on this hosted demo</label>
+        <button type="button" id="zipDropzone" class="dropzone" aria-describedby="zipHint">
+          <strong>Drop a .zip here</strong>
+          <span>or press Enter, Space, or click to browse</span>
+        </button>
+        <input id="zipFile" class="sr-only" type="file" tabindex="-1" accept=".zip,application/zip" aria-describedby="zipHint">
+        <p class="import-hint" id="zipHint">Upload starts as soon as you drop or pick a file. Known secret files are skipped, but do not upload private secrets.</p>
+      </div>
+
+      <div class="import-card">
+        <h3>Sample repo</h3>
+        <p class="import-card-text">A small shop codebase with orders, payments, discounts, and auth. This is the repo the evaluator questions were written for.</p>
+        <button type="button" id="sampleImportBtn" class="primary import-btn">Use sample shop</button>
+        <p class="import-hint">One click. Use this to switch back after an import.</p>
+      </div>
+    </div>
+
+    <p class="privacy-note" id="privacyNote">Privacy: imported code is held in server memory for this session only. It is not saved in this browser, and the session id is not saved in this browser or put in share links. Known secret files, such as .env and key files, are skipped during indexing, but that is not a guarantee. Do not upload private secrets or code you cannot share with this server. <span id="providerNote">If a model key is configured on the server, relevant code snippets and your question may be sent to that model provider. If no model key is configured, answers use labelled extractive fallback on the server.</span></p>
+
+    <div class="import-progress" id="importProgress" hidden>
+      <div class="progress-row">
+        <span class="spinner" aria-hidden="true"></span>
+        <p id="importProgressText" role="status" aria-live="polite">Validating</p>
+        <button type="button" id="cancelImport" class="ghost">Cancel import</button>
+      </div>
+      <div class="progress-track" role="progressbar" aria-label="Import progress" aria-valuetext="Working">
+        <div class="progress-fill"></div>
+      </div>
+      <ol class="progress-steps" aria-hidden="true">
+        <li data-phase="validating">Validate</li>
+        <li data-phase="fetching">Fetch or upload</li>
+        <li data-phase="indexing">Index</li>
+      </ol>
+    </div>
+
+    <p class="import-error" id="importError" role="alert" tabindex="-1" hidden></p>
+
+    <div class="expired-banner" id="expiredBanner" role="alert" hidden>
+      <div>
+        <strong id="expiredTitle">This workspace session has expired</strong>
+        <span id="expiredText">Import the repo again, or switch to the sample. Your question is kept below.</span>
+      </div>
+      <div class="expired-actions">
+        <button type="button" id="expiredReimport" class="primary">Import again</button>
+        <button type="button" id="expiredSample" class="ghost">Switch to sample</button>
+      </div>
+    </div>
+
+    <div class="source-banner" id="sourceBanner" role="status" aria-live="polite" hidden>
+      <div>
+        <strong id="sourceBannerTitle">Sample shop loaded</strong>
+        <span id="sourceBannerDetail"></span>
+      </div>
+      <button type="button" id="backToSample" class="ghost" hidden>Back to sample</button>
+    </div>
+
+    <div class="recent-imports" id="recentImports" hidden>
+      <div class="recent-head">
+        <h3>Recent imports</h3>
+        <button type="button" id="clearRecents" class="ghost">Clear</button>
+      </div>
+      <div class="recent-list" id="recentList"></div>
+      <p class="import-hint">Saved in this browser only: name, type, GitHub URL, and time. Zip contents and session ids are not stored, so a zip needs picking again.</p>
+    </div>
   </section>
 
   <div class="tabs" role="tablist" aria-label="Workspace views">
@@ -43,7 +131,7 @@
   <section id="panel-ask" class="workspace" aria-label="Ask workspace">
     <aside class="pane files-pane" aria-label="Indexed files and history">
       <div class="pane-head">
-        <h2>Sample shop</h2>
+        <h2 id="sourceTitle">Sample shop</h2>
         <p class="repo-status" id="repoStatus" role="status">
           <span class="status-dot warming" aria-hidden="true"></span>
           <span id="repoStatusText">Warming up</span>
@@ -62,7 +150,7 @@
     </aside>
 
     <section class="pane chat-pane" aria-label="Question and answer thread">
-      <div class="chips" aria-label="Sample questions">
+      <div class="chips" id="questionChips" aria-label="Suggested questions">
         <button type="button" class="chip" data-question="How does apply_discount handle the SAVE10 coupon?">SAVE10 discount</button>
         <button type="button" class="chip" data-question="How are passwords hashed and verified?">Password hashing</button>
         <button type="button" class="chip" data-question="Can a customer stop a parcel that already left?">Cancel a shipped order</button>
@@ -71,14 +159,14 @@
       </div>
       <div id="thread" class="thread" aria-live="polite">
         <div class="empty-state">
-          <strong>One answer is loading for you.</strong>
-          <span>Then ask your own question about the sample shop.</span>
+          <strong>Loading your sample workspace.</strong>
+          <span>One prepared answer will run, then you can ask your own question.</span>
         </div>
       </div>
       <form id="askForm" class="composer">
-        <label class="sr-only" for="question">Question about the sample repo</label>
+        <label class="sr-only" id="questionLabel" for="question">Question about the sample repo</label>
         <textarea id="question" rows="2" maxlength="2000" placeholder="Ask about the sample shop, for example: where is stock reserved?"></textarea>
-        <button id="askBtn" class="primary" type="submit">Ask</button>
+        <button id="askBtn" class="primary" type="submit" disabled>Ask</button>
       </form>
       <p class="hint">Enter sends. Shift plus Enter adds a line. First request after idle can take a few seconds.</p>
     </section>
@@ -100,7 +188,11 @@
         <h2>Evaluator</h2>
         <p>Thirty golden questions run through the same harness you just used. A case passes only when the expected file is the top citation, the answer touches the expected keywords, and the Checker passes.</p>
       </div>
-      <button type="button" id="evalBtn" class="primary">Run evaluator</button>
+      <button type="button" id="evalBtn" class="primary" disabled>Run evaluator</button>
+    </div>
+    <div class="source-note" id="evalSourceNote" hidden>
+      <p id="evalSourceNoteText"></p>
+      <button type="button" id="evalBackToSample" class="ghost">Switch to sample</button>
     </div>
     <div id="evalResult" aria-live="polite">
       <div class="empty-state">
@@ -114,7 +206,7 @@
     <div class="panel-head">
       <div>
         <h2>PR reviewer</h2>
-        <p>Sample code change with 2 intentional mistakes. Run review to see the reviewer catch them, then edit the diff and run it again.</p>
+        <p>Sample code change with 2 intentional mistakes. Run review to see the reviewer catch them, then edit the diff and run it again. This works the same whichever repo is imported, because it checks the diff you paste.</p>
       </div>
       <span class="mini-badge">Sample diff</span>
     </div>
@@ -131,12 +223,12 @@
   </section>
 
   <details class="advanced" id="advancedSettings">
-    <summary>Run it on your own repo, and settings</summary>
+    <summary>Local install settings</summary>
     <div class="advanced-body">
       <ol class="steps">
         <li>Clone the repo from GitHub and install requirements.</li>
         <li>Start it with <code>uvicorn app.main:app --port 8000</code>.</li>
-        <li>Set <code>INDEX_ROOT</code> to the folder that holds your repo, then index its path below.</li>
+        <li>For a repo already on this machine, set <code>INDEX_ROOT</code> to the folder that holds it, then index its path below. For GitHub and zip imports, use the import panel at the top.</li>
         <li>Optional: set <code>APP_API_KEY</code> on the server and paste the same key here. Set a model key in the server environment for model answers. No key means labelled extractive fallback.</li>
       </ol>
       <label for="apiKey">API key <span>only if the server sets APP_API_KEY</span></label>
@@ -151,7 +243,7 @@
   </details>
 
   <footer>
-    <p id="demoNote">Public demo indexes the bundled sample shop only. No model key is configured here, so answers are labelled extractive fallback with citations checked against the index.</p>
+    <p id="demoNote">Public demo: each visit gets its own workspace session. Import a public GitHub repo or a zip up to 4 MB, or use the bundled sample shop. Answers show which provider was used, and citations are checked against the index.</p>
     <p>FastAPI, Python, TF-IDF retrieval, planner and tool loop, golden set evaluator, Docker.</p>
   </footer>
 </main>

@@ -67,12 +67,61 @@ class Config:
         default_factory=lambda: _env_int("MAX_FILE_BYTES", 262144))
     max_index_files: int = field(
         default_factory=lambda: _env_int("MAX_INDEX_FILES", 5000))
-    # Public demo mode (hosted, unauthenticated): indexing is restricted to
-    # the bundled sample_repo, the sample is auto-indexed when the index is
-    # empty (serverless instances do not share state), and review diffs get
-    # a smaller cap. Local runs leave this off.
+    # Import caps (GitHub archive / ZIP upload). Sized for a 30s
+    # serverless function: the archive, its uncompressed form, the
+    # number of indexable files and the total indexed text are all
+    # bounded before anything is chunked, and imported file contents
+    # are held in memory only (never written to disk).
+    import_max_archive_bytes: int = field(default_factory=lambda: _env_int(
+        "IMPORT_MAX_ARCHIVE_BYTES", 10 * 1024 * 1024))
+    import_max_uncompressed_bytes: int = field(
+        default_factory=lambda: _env_int(
+            "IMPORT_MAX_UNCOMPRESSED_BYTES", 25 * 1024 * 1024))
+    import_max_files: int = field(
+        default_factory=lambda: _env_int("IMPORT_MAX_FILES", 500))
+    import_max_entries: int = field(
+        default_factory=lambda: _env_int("IMPORT_MAX_ENTRIES", 10000))
+    import_max_total_text_bytes: int = field(
+        default_factory=lambda: _env_int(
+            "IMPORT_MAX_TOTAL_TEXT_BYTES", 5 * 1024 * 1024))
+    # Per-request timeout for the GitHub API / archive download.
+    github_timeout_seconds: int = field(
+        default_factory=lambda: _env_int("GITHUB_TIMEOUT_SECONDS", 10))
+    # Total wall-clock budget for a GitHub import (metadata + archive),
+    # so two slow requests cannot each spend the per-request timeout.
+    github_total_timeout_seconds: int = field(
+        default_factory=lambda: _env_int(
+            "GITHUB_TOTAL_TIMEOUT_SECONDS", 25))
+    # Per-session workspaces: idle TTL and LRU cap per process instance.
+    workspace_ttl_seconds: int = field(
+        default_factory=lambda: _env_int("WORKSPACE_TTL_SECONDS", 1800))
+    workspace_max_count: int = field(
+        default_factory=lambda: _env_int("WORKSPACE_MAX_COUNT", 20))
+    # ASGI request-body cap, enforced before routing/parsing.
+    max_request_body_bytes: int = field(
+        default_factory=lambda: _env_int(
+            "MAX_REQUEST_BODY_BYTES", 11 * 1024 * 1024))
+    # Per-IP token buckets (imports/ask/evaluate/review). On by
+    # default; RATE_LIMIT_ENABLED=0 is for local test runs only.
+    rate_limit_enabled: bool = field(
+        default_factory=lambda: _env_bool("RATE_LIMIT_ENABLED", True))
+    # Only behind a proxy that strips/overwrites X-Forwarded-For.
+    # PUBLIC_DEMO (hosted behind the platform proxy) implies this.
+    trust_proxy: bool = field(
+        default_factory=lambda: _env_bool("TRUST_PROXY"))
+    # Public demo mode (hosted, unauthenticated): local-path indexing is
+    # restricted to the bundled sample_repo (GitHub/ZIP imports are the
+    # way to bring other code in), API docs are disabled, workspaces are
+    # forced in-memory, X-Forwarded-For is trusted for rate limiting
+    # (the platform proxy sets it), and review diffs get a smaller cap.
+    # Nothing is auto-indexed: every workspace is created by an import
+    # call that returns its unique source_id to the creator only.
+    # Fail closed on Vercel even if PUBLIC_DEMO was not set in the
+    # project env: the platform sets VERCEL=1 itself. An explicit
+    # PUBLIC_DEMO=0 still overrides.
     public_demo: bool = field(
-        default_factory=lambda: _env_bool("PUBLIC_DEMO"))
+        default_factory=lambda: _env_bool(
+            "PUBLIC_DEMO", default=bool(os.getenv("VERCEL"))))
 
     def __post_init__(self):
         self.llm_provider = (self.llm_provider or "gemini").strip().lower()
@@ -85,6 +134,15 @@ class Config:
                 REPO_ROOT, "codebase_ai.db")
         if self.max_file_bytes <= 0 or self.max_index_files <= 0:
             raise ValueError("max_file_bytes and max_index_files must be > 0")
+        for name in ("import_max_archive_bytes",
+                     "import_max_uncompressed_bytes", "import_max_files",
+                     "import_max_entries", "import_max_total_text_bytes",
+                     "github_timeout_seconds",
+                     "github_total_timeout_seconds",
+                     "workspace_ttl_seconds", "workspace_max_count",
+                     "max_request_body_bytes"):
+            if getattr(self, name) <= 0:
+                raise ValueError(f"{name} must be > 0")
 
     @classmethod
     def from_env(cls):
